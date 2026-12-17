@@ -1,0 +1,177 @@
+/**
+ * Types shared between the Socket.IO server and the Next.js client.
+ * Everything in here must be serialisable (plain JSON).
+ */
+
+export type Suit = "S" | "H" | "D" | "C";
+
+/** Rank: Ace = 1, 2-10, Jack = 11, Queen = 12, King = 13. */
+export type Rank = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13;
+
+export interface Card {
+  /** Unique within a 52-card deck, e.g. "QH". */
+  id: string;
+  rank: Rank;
+  suit: Suit;
+}
+
+/**
+ * classic:     must wager every hand, any amount from the table min to max.
+ * skip-or-pot: each turn, either skip (no wager) or bet exactly the whole pot.
+ *              A loss that takes a player to zero or below triggers an automatic
+ *              buy-in of a fresh starting stack, which counts against their score.
+ */
+export type GameMode = "classic" | "skip-or-pot";
+
+export interface GameSettings {
+  mode: GameMode;
+  startingBalance: number;
+  minWager: number;
+  maxWager: number;
+  ante: number;
+  /** How many times the wager is lost when the third card matches a post. */
+  matchPenalty: number;
+  /** Number of rounds; 0 = unlimited. */
+  rounds: number;
+  /** Seconds a player has to wager before a minimum wager is placed for them; 0 = no limit. */
+  turnTimeSec: number;
+}
+
+export type Outcome = "win" | "lose" | "match";
+/** Result of a turn: a settled wager, or a skip (Skip-or-Pot mode). */
+export type TurnResult = Outcome | "pass";
+
+export type RoomMode = "multiplayer" | "practice";
+export type GamePhase = "lobby" | "playing" | "finished";
+export type PlayerStatus = "active" | "busted" | "left";
+
+export interface PlayerStats {
+  wins: number;
+  losses: number;
+  matches: number;
+  passes: number;
+  /** Automatic buy-ins (Skip or Pot mode) — each one is a fresh starting stack. */
+  buyIns: number;
+  /** Net chips won/lost from wagers (excludes antes). */
+  net: number;
+  antes: number;
+}
+
+export interface PublicPlayer {
+  id: string;
+  name: string;
+  balance: number;
+  isBot: boolean;
+  isHost: boolean;
+  connected: boolean;
+  status: PlayerStatus;
+  stats: PlayerStats;
+  lastOutcome: TurnResult | null;
+  lastDelta: number;
+}
+
+export interface WagerLimits {
+  min: number;
+  max: number;
+  /** False if the player cannot cover even a 1-chip wager with the penalty. */
+  canPlay: boolean;
+}
+
+export interface Odds {
+  win: number;
+  lose: number;
+  match: number;
+}
+
+export interface TurnState {
+  /** Monotonic id; changes every turn (useful for animation keys). */
+  id: number;
+  playerId: string;
+  phase: "wagering" | "reveal";
+  cards: [Card, Card];
+  third: Card | null;
+  wager: number | null;
+  outcome: TurnResult | null;
+  /** Change to the active player's balance (negative on loss). */
+  delta: number;
+  limits: WagerLimits;
+  odds: Odds;
+  /** Epoch ms when an automatic minimum wager will be placed; null = no limit. */
+  deadline: number | null;
+  /** True when the wager was placed automatically (timeout / disconnect). */
+  auto: boolean;
+  /** Automatic buy-ins triggered by this turn's loss (Skip or Pot mode). */
+  buyIns: number;
+}
+
+export interface HistoryEntry {
+  id: number;
+  round: number;
+  playerId: string;
+  playerName: string;
+  /** Third card is null when the player passed. */
+  cards: [Card, Card, Card | null];
+  wager: number;
+  outcome: TurnResult;
+  delta: number;
+  potAfter: number;
+  auto: boolean;
+  buyIns: number;
+}
+
+export interface GameEvent {
+  id: number;
+  ts: number;
+  text: string;
+}
+
+
+export interface PublicRoomState {
+  code: string;
+  mode: RoomMode;
+  phase: GamePhase;
+  settings: GameSettings;
+  players: PublicPlayer[];
+  hostId: string | null;
+  pot: number;
+  round: number;
+  turn: TurnState | null;
+  /** Cards dealt this game (infinite deck — there is nothing to count). */
+  cardsDealt: number;
+  history: HistoryEntry[];
+  events: GameEvent[];
+  /** Player ids ranked by final balance; populated once finished. */
+  standings: string[];
+  serverTime: number;
+}
+
+/** Credentials stored client-side so a player can rejoin after disconnecting. */
+export interface SessionInfo {
+  code: string;
+  playerId: string;
+  token: string;
+  name: string;
+}
+
+export type Ack<T = undefined> =
+  | ({ ok: true } & (T extends undefined ? object : { data: T }))
+  | { ok: false; error: string };
+
+export interface ServerToClientEvents {
+  "room:state": (state: PublicRoomState) => void;
+  "room:kicked": (reason: string) => void;
+}
+
+export interface ClientToServerEvents {
+  "room:create": (payload: unknown, ack: (res: Ack<SessionInfo>) => void) => void;
+  "room:join": (payload: unknown, ack: (res: Ack<SessionInfo>) => void) => void;
+  "room:leave": (ack: (res: Ack) => void) => void;
+  "room:updateSettings": (payload: unknown, ack: (res: Ack) => void) => void;
+  "room:addBot": (ack: (res: Ack) => void) => void;
+  "room:removePlayer": (payload: unknown, ack: (res: Ack) => void) => void;
+  "game:start": (ack: (res: Ack) => void) => void;
+  "game:wager": (payload: unknown, ack: (res: Ack) => void) => void;
+  "game:pass": (payload: unknown, ack: (res: Ack) => void) => void;
+  "game:end": (ack: (res: Ack) => void) => void;
+  "game:reset": (ack: (res: Ack) => void) => void;
+}

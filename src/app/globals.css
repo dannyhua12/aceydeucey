@@ -1,0 +1,265 @@
+@import "tailwindcss";
+
+@theme {
+  --color-felt-950: #031a10;
+  --color-felt-900: #052617;
+  --color-felt-800: #07341f;
+  --color-felt-700: #0a4528;
+  --color-felt-600: #0e5a34;
+  --color-felt-500: #137043;
+  --color-gold-100: #fbf1d3;
+  --color-gold-200: #f3dfa2;
+  --color-gold-300: #e8c872;
+  --color-gold-400: #d9ae4a;
+  --color-gold-500: #c09032;
+  --color-gold-600: #9a7024;
+  --color-ink-950: #07090a;
+  --color-ink-900: #0d1112;
+  --color-ink-800: #151b1c;
+  --color-ink-700: #1f2729;
+  --color-win: #34d399;
+  --color-lose: #f87171;
+  --color-post: #fbbf24;
+  --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+  --font-display: var(--font-playfair), ui-serif, Georgia, serif;
+}
+
+:root {
+  color-scheme: dark;
+}
+
+html,
+body {
+  background: var(--color-ink-950);
+  color: #f5f1e6;
+}
+
+body {
+  background:
+    radial-gradient(1200px 700px at 50% -10%, rgba(19, 112, 67, 0.25), transparent 70%),
+    radial-gradient(900px 600px at 100% 110%, rgba(192, 144, 50, 0.08), transparent 70%),
+    var(--color-ink-950);
+  background-attachment: fixed;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* ───────────── felt table ───────────── */
+.felt {
+  background:
+    radial-gradient(ellipse at 50% 40%, rgba(255, 255, 255, 0.07), transparent 60%),
+    radial-gradient(ellipse at 50% 120%, rgba(0, 0, 0, 0.45), transparent 60%),
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)' opacity='.09'/%3E%3C/svg%3E"),
+    linear-gradient(160deg, var(--color-felt-600), var(--color-felt-800) 55%, var(--color-felt-900));
+  box-shadow:
+    inset 0 0 0 2px rgba(232, 200, 114, 0.55),
+    inset 0 0 0 9px rgba(3, 26, 16, 0.85),
+    inset 0 0 0 10px rgba(232, 200, 114, 0.25),
+    inset 0 0 80px rgba(0, 0, 0, 0.55),
+    0 30px 80px -20px rgba(0, 0, 0, 0.8);
+}
+
+.gold-text {
+  background: linear-gradient(180deg, #fbf1d3 0%, #e8c872 45%, #b88a2c 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.gold-border {
+  border: 1px solid rgba(232, 200, 114, 0.35);
+}
+
+.panel {
+  background: linear-gradient(180deg, rgba(21, 27, 28, 0.92), rgba(13, 17, 18, 0.92));
+  border: 1px solid rgba(232, 200, 114, 0.16);
+  box-shadow: 0 10px 40px -10px rgba(0, 0, 0, 0.6);
+  backdrop-filter: blur(8px);
+}
+
+.btn-gold {
+  background: linear-gradient(180deg, #f3dfa2, #d9ae4a 55%, #b88a2c);
+  color: #1b1405;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.6),
+    0 6px 20px -6px rgba(217, 174, 74, 0.6);
+}
+.btn-gold:hover:not(:disabled) {
+  filter: brightness(1.07);
+}
+.btn-gold:disabled {
+  filter: grayscale(0.7) brightness(0.7);
+  cursor: not-allowed;
+}
+
+/* ───────────── playing cards ───────────── */
+.card-3d {
+  perspective: 1000px;
+  container-type: inline-size;
+}
+.card-inner {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  transform-style: preserve-3d;
+  transition: transform 0.7s cubic-bezier(0.2, 0.75, 0.25, 1);
+}
+.card-inner.is-down {
+  transform: rotateY(180deg);
+}
+.card-face {
+  position: absolute;
+  inset: 0;
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+  border-radius: 7cqw;
+}
+.card-front {
+  background: linear-gradient(160deg, #ffffff, #f6f1e4);
+  box-shadow:
+    0 0 0 1px rgba(0, 0, 0, 0.12),
+    0 12px 28px -8px rgba(0, 0, 0, 0.6),
+    0 2px 4px rgba(0, 0, 0, 0.25);
+}
+.card-back {
+  transform: rotateY(180deg);
+  background:
+    repeating-linear-gradient(45deg, rgba(232, 200, 114, 0.22) 0 1.5cqw, transparent 1.5cqw 6cqw),
+    repeating-linear-gradient(-45deg, rgba(232, 200, 114, 0.22) 0 1.5cqw, transparent 1.5cqw 6cqw),
+    linear-gradient(160deg, #7a1424, #4a0b16);
+  box-shadow:
+    inset 0 0 0 4cqw #f6f1e4,
+    inset 0 0 0 5cqw rgba(192, 144, 50, 0.8),
+    0 12px 28px -8px rgba(0, 0, 0, 0.6),
+    0 0 0 1px rgba(0, 0, 0, 0.2);
+}
+
+@keyframes deal-in {
+  from {
+    opacity: 0;
+    transform: translate(var(--deal-from-x, 40vw), var(--deal-from-y, -30vh)) rotate(-25deg) scale(0.6);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes flip-up {
+  from {
+    transform: rotateY(180deg);
+  }
+  to {
+    transform: rotateY(0deg);
+  }
+}
+.animate-deal {
+  animation: deal-in 0.55s cubic-bezier(0.2, 0.75, 0.25, 1) both;
+}
+.animate-flip-up {
+  animation: flip-up 0.65s cubic-bezier(0.2, 0.75, 0.25, 1) both;
+}
+
+@keyframes pop-in {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(0.6);
+  }
+  60% {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(1.06);
+  }
+  100% {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(1);
+  }
+}
+.animate-pop {
+  animation: pop-in 0.45s cubic-bezier(0.2, 0.75, 0.25, 1) both;
+}
+
+@keyframes pulse-ring {
+  0%,
+  100% {
+    box-shadow: 0 0 0 2px rgba(232, 200, 114, 0.9), 0 0 18px 2px rgba(232, 200, 114, 0.35);
+  }
+  50% {
+    box-shadow: 0 0 0 2px rgba(232, 200, 114, 0.9), 0 0 30px 6px rgba(232, 200, 114, 0.55);
+  }
+}
+.active-glow {
+  animation: pulse-ring 1.8s ease-in-out infinite;
+}
+
+@keyframes fade-up {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.animate-fade-up {
+  animation: fade-up 0.35s ease-out both;
+}
+
+/* range slider */
+input[type="range"].wager-range {
+  -webkit-appearance: none;
+  appearance: none;
+  height: 8px;
+  border-radius: 999px;
+  background: linear-gradient(
+    90deg,
+    var(--color-gold-400) 0%,
+    var(--color-gold-400) var(--fill, 0%),
+    rgba(255, 255, 255, 0.12) var(--fill, 0%)
+  );
+  outline: none;
+}
+input[type="range"].wager-range::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 26px;
+  height: 26px;
+  border-radius: 999px;
+  background: radial-gradient(circle at 35% 35%, #fff6d8, #d9ae4a 60%, #9a7024);
+  border: 2px solid #1b1405;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.5);
+  cursor: grab;
+}
+input[type="range"].wager-range::-moz-range-thumb {
+  width: 24px;
+  height: 24px;
+  border-radius: 999px;
+  background: radial-gradient(circle at 35% 35%, #fff6d8, #d9ae4a 60%, #9a7024);
+  border: 2px solid #1b1405;
+  cursor: grab;
+}
+
+input[type="number"]::-webkit-inner-spin-button,
+input[type="number"]::-webkit-outer-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+input[type="number"] {
+  -moz-appearance: textfield;
+  appearance: textfield;
+}
+
+.scrollbar-thin {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(232, 200, 114, 0.25) transparent;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-deal,
+  .animate-flip-up,
+  .animate-pop,
+  .animate-fade-up,
+  .active-glow {
+    animation: none !important;
+  }
+  .card-inner {
+    transition: none;
+  }
+}

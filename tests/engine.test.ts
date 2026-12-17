@@ -1,0 +1,464 @@
+import { describe, expect, it } from "vitest";
+import { decideBotWager, shouldBotPass } from "../src/server/game/bot";
+import { GameEngine, GameError } from "../src/server/game/engine";
+import { evaluateThirdCard, getWagerLimits, ledgerFor } from "../src/shared/rules";
+import { DEFAULT_SETTINGS } from "../src/shared/schemas";
+import type { Card, GameSettings, Outcome } from "../src/shared/types";
+
+function setup(n = 3, overrides: Partial<GameSettings> = {}) {
+  const engine = new GameEngine({ ...DEFAULT_SETTINGS, ...overrides });
+  const players = Array.from({ length: n }, (_, i) => engine.addPlayer(`P${i + 1}`));
+  return { engine, players };
+}
+
+/** Put a card with the requested outcome on top of the deck. */
+function rigThird(engine: GameEngine, outcome: Outcome): Card {
+  const turn = engine.turn!;
+  const card = engine.deck
+    .cards
+    .find((c) => evaluateThirdCard(turn.cards[0], turn.cards[1], c) === outcome);
+  if (!card) throw new Error(`no ${outcome} card available`);
+  engine.deck.stackNext([card]);
+  return card;
+}
+
+/** Redeal until the current spread allows a win (so tests can force any outcome). */
+function ensureWinnableSpread(engine: GameEngine) {
+  for (let i = 0; i < 200; i++) {
+    const t = engine.turn!;
+    const gap = Math.abs(t.cards[0].rank - t.cards[1].rank);
+    if (gap >= 2) return;
+    // Settle with a minimal wager and move on.
+    engine.placeWager(t.playerId, t.limits.min);
+    engine.advance();
+  }
+  throw new Error("couldn't find a winnable spread");
+}
+
+describe("GameEngine setup", () => {
+  it("requires at least two players to start", () => {
+    const { engine } = setup(1);
+    expect(() => engine.start()).toThrow(GameError);
+  });
+
+  it("caps tables at 10 players", () => {
+    const { engine } = setup(10);
+    expect(() => engine.addPlayer("Eleven")).toThrow(/full/);
+  });
+
+  it("de-duplicates names", () => {
+    const { engine } = setup(0);
+    engine.addPlayer("Sam");
+    expect(engine.addPlayer("sam").name).toBe("sam 2");
+  });
+
+  it("first human becomes host and host transfers when they leave", () => {
+    const { engine, players } = setup(3);
+    expect(engine.hostId).toBe(players[0].id);
+    engine.removePlayer(players[0].id);
+    expect(engine.hostId).toBe(players[1].id);
+  });
+});
+
+describe("GameEngine round flow", () => {
+  it("collects antes and deals two face-up cards to the first player", () => {
+    const { engine, players } = setup(3, { ante: 25, startingBalance: 1000 });
+    engine.start();
+    expect(engine.phase).toBe("playing");
+    expect(engine.round).toBe(1);
+    expect(engine.pot).toBe(75);
+    for (const p of players) expect(p.balance).toBe(975);
+    expect(engine.turn?.playerId).toBe(players[0].id);
+    expect(engine.turn?.phase).toBe("wagering");
+    expect(engine.turn?.cards).toHaveLength(2);
+    expect(engine.turn?.third).toBeNull();
+    expect(engine.deck.dealt).toBe(2);
+  });
+
+  it("rejects wagers from the wrong player and illegal amounts", () => {
+    const { engine, players } = setup(3);
+    engine.start();
+    const limits = engine.turn!.limits;
+    expect(() => engine.placeWager(players[1].id, limits.min)).toThrow(/isn't your turn/);
+    expect(() => engine.placeWager(players[0].id, limits.max + 1)).toThrow(/Maximum/);
+    expect(() => engine.placeWager(players[0].id, 0)).toThrow(/Minimum/);
+    expect(() => engine.placeWager(players[0].id, 12.5)).toThrow(/whole/);
+  });
+
+  it("wins 1x the wager from the pot when the card is in between", () => {
+    const { engine } = setup(3, { ante: 100, maxWager: 1000 });
+    engine.start();
+    ensureWinnableSpread(engine);
+    const p = engine.getPlayer(engine.turn!.playerId)!;
+    const [balance, pot] = [p.balance, engine.pot];
+    rigThird(engine, "win");
+    const res = engine.placeWager(p.id, 50);
+    expect(res.outcome).toBe("win");
+    expect(p.balance).toBe(balance + 50);
+    expect(engine.pot).toBe(pot - 50);
+    expect(engine.turn?.phase).toBe("reveal");
+    expect(engine.turn?.third).not.toBeNull();
+  });
+
+  it("loses 1x the wager to the pot when the card is outside", () => {
+    const { engine } = setup(3, { ante: 100 });
+    engine.start();
+    const p = engine.getPlayer(engine.turn!.playerId)!;
+    const [balance, pot] = [p.balance, engine.pot];
+    rigThird(engine, "lose");
+    engine.placeWager(p.id, 40);
+    expect(p.balance).toBe(balance - 40);
+    expect(engine.pot).toBe(pot + 40);
+  });
+
+  it("loses penalty× the wager when the card matches a post", () => {
+    const { engine } = setup(3, { ante: 100, matchPenalty: 3 });
+    engine.start();
+    const p = engine.getPlayer(engine.turn!.playerId)!;
+    const [balance, pot] = [p.balance, engine.pot];
+    rigThird(engine, "match");
+    const res = engine.placeWager(p.id, 40);
+    expect(res.outcome).toBe("match");
+    expect(res.delta).toBe(-120);
+    expect(p.balance).toBe(balance - 120);
+    expect(engine.pot).toBe(pot + 120);
+    expect(engine.history[0]).toMatchObject({ outcome: "match", delta: -120, wager: 40 });
+  });
+
+  it("rejects a second wager on the same turn", () => {
+    const { engine } = setup(2);
+    engine.start();
+    const id = engine.turn!.playerId;
+    engine.placeWager(id, engine.turn!.limits.min);
+    expect(() => engine.placeWager(id, engine.turn!.limits.min)).toThrow(GameError);
+  });
+
+  it("rotates turns in seat order and starts a new round with fresh antes", () => {
+    const { engine, players } = setup(3, { ante: 10, startingBalance: 1000 });
+    engine.start();
+    const order: string[] = [];
+    for (let i = 0; i < 3; i++) {
+      order.push(engine.turn!.playerId);
+      engine.placeWager(engine.turn!.playerId, engine.turn!.limits.min);
+      engine.advance();
+    }
+    expect(order).toEqual(players.map((p) => p.id));
+    expect(engine.round).toBe(2);
+    expect(engine.turn?.playerId).toBe(players[0].id);
+  });
+
+  it("ends after the configured number of rounds", () => {
+    const { engine } = setup(2, { rounds: 2 });
+    engine.start();
+    let guard = 0;
+    while (engine.phase === "playing" && guard++ < 100) {
+      engine.placeWager(engine.turn!.playerId, engine.turn!.limits.min);
+      engine.advance();
+    }
+    expect(engine.phase).toBe("finished");
+    expect(engine.round).toBe(2);
+    expect(engine.history).toHaveLength(4);
+    expect(engine.standings).toHaveLength(2);
+  });
+
+  it("the pot is refilled with antes when it is emptied", () => {
+    const { engine } = setup(2, { ante: 20, minWager: 1, maxWager: 1000, startingBalance: 1000 });
+    engine.start();
+    ensureWinnableSpread(engine);
+    const potBefore = engine.pot;
+    rigThird(engine, "win");
+    engine.placeWager(engine.turn!.playerId, engine.turn!.limits.max);
+    if (engine.pot === 0) {
+      engine.advance();
+      expect(engine.pot).toBeGreaterThan(0);
+    } else {
+      expect(engine.turn!.limits.max).toBeLessThanOrEqual(potBefore);
+    }
+  });
+
+  it("limits are recomputed from the pot and balance (double-loss aware)", () => {
+    const { engine } = setup(2, { ante: 10, startingBalance: 100, minWager: 5, maxWager: 1000 });
+    engine.start();
+    const p = engine.getPlayer(engine.turn!.playerId)!;
+    expect(engine.turn!.limits).toEqual(getWagerLimits(p.balance, engine.pot, engine.settings));
+    expect(engine.turn!.limits.max).toBe(Math.min(engine.pot, Math.floor(p.balance / 2)));
+  });
+
+  it("auto-wagers the minimum on timeout", () => {
+    const { engine } = setup(2);
+    engine.start();
+    const res = engine.autoWager();
+    expect(res?.entry.auto).toBe(true);
+    expect(res?.entry.wager).toBe(engine.history[0].wager);
+  });
+
+  it("skips a player who leaves mid-game and ends when fewer than two remain", () => {
+    const { engine, players } = setup(3);
+    engine.start();
+    engine.removePlayer(players[0].id); // leaves on their own turn
+    expect(engine.turn?.playerId).toBe(players[1].id);
+    engine.removePlayer(players[2].id);
+    expect(engine.phase).toBe("finished");
+    expect(engine.standings[0]).toBe(players[1].id);
+  });
+
+  it("uses an infinite deck: odds are fixed by the spread, never by earlier cards", () => {
+    const { engine } = setup(2, { rounds: 0 });
+    engine.start();
+    for (let i = 0; i < 300; i++) {
+      const t = engine.turn!;
+      const low = Math.min(t.cards[0].rank, t.cards[1].rank);
+      const high = Math.max(t.cards[0].rank, t.cards[1].rank);
+      const winRanks = Math.max(0, high - low - 1);
+      const matchCards = low === high ? 4 : 8;
+      expect(t.odds.win).toBeCloseTo((winRanks * 4) / 52);
+      expect(t.odds.match).toBeCloseTo(matchCards / 52);
+      engine.placeWager(t.playerId, t.limits.min);
+      engine.advance();
+      if (engine.phase !== "playing") break;
+    }
+    expect(engine.deck.dealt).toBeGreaterThan(52); // far beyond one physical deck
+  });
+
+  it("the same card can appear more than once in a turn", () => {
+    const { engine } = setup(2);
+    engine.start();
+    const [a] = engine.turn!.cards;
+    engine.deck.stackNext([a]);
+    const res = engine.placeWager(engine.turn!.playerId, engine.turn!.limits.min);
+    expect(res.entry.cards[2]?.id).toBe(a.id);
+    expect(res.outcome).toBe("match");
+  });
+
+  it("reset returns everyone to the lobby with starting balances", () => {
+    const { engine, players } = setup(2);
+    engine.start();
+    engine.placeWager(engine.turn!.playerId, engine.turn!.limits.min);
+    engine.finish("test");
+    engine.resetToLobby();
+    expect(engine.phase).toBe("lobby");
+    expect(engine.pot).toBe(0);
+    for (const p of players) expect(p.balance).toBe(DEFAULT_SETTINGS.startingBalance);
+  });
+});
+
+describe("full game simulation", () => {
+  it.each([
+    ["penalty 2", 2],
+    ["penalty 3", 3],
+    ["penalty 1", 1],
+  ] as const)("conserves chips and never breaks limits (%s)", (_label, matchPenalty) => {
+    for (let game = 0; game < 25; game++) {
+      const players = 2 + (game % 9);
+      const engine = new GameEngine({
+        ...DEFAULT_SETTINGS,
+        startingBalance: 200,
+        ante: 15,
+        minWager: 5,
+        maxWager: 150,
+        matchPenalty,
+        rounds: game % 3 === 0 ? 0 : 15,
+      });
+      for (let i = 0; i < players; i++) engine.addPlayer(`P${i}`, true);
+      const total = players * 200;
+      engine.start();
+      let turns = 0;
+      while (engine.phase === "playing" && turns < 3000) {
+        const turn = engine.turn!;
+        const p = engine.getPlayer(turn.playerId)!;
+        expect(p.status).toBe("active");
+        const amount = decideBotWager(turn, engine.pot, engine.settings);
+        expect(amount).toBeGreaterThanOrEqual(turn.limits.min);
+        expect(amount).toBeLessThanOrEqual(turn.limits.max);
+        const before = p.balance;
+        const res = engine.placeWager(p.id, amount);
+        expect(p.balance).toBe(before + res.delta);
+        expect(p.balance).toBeGreaterThanOrEqual(0);
+        expect(engine.pot).toBeGreaterThanOrEqual(0);
+        expect(engine.totalChips()).toBe(total);
+        engine.advance();
+        turns++;
+      }
+      if (engine.phase === "playing") engine.finish("cap");
+      expect(engine.totalChips()).toBe(total);
+    }
+  });
+});
+
+describe("Skip or Pot mode", () => {
+  const skipOrPot = (n = 3, overrides: Partial<GameSettings> = {}) => setup(n, { mode: "skip-or-pot", ...overrides });
+
+  it("a wager must be exactly the whole pot — no less, no more", () => {
+    const { engine } = skipOrPot(3, { ante: 20, startingBalance: 1000 });
+    engine.start();
+    const t = engine.turn!;
+    expect(engine.pot).toBe(60);
+    expect(t.limits).toEqual({ min: 60, max: 60, canPlay: true });
+    expect(() => engine.placeWager(t.playerId, 59)).toThrow(/Minimum/);
+    expect(() => engine.placeWager(t.playerId, 61)).toThrow(/Maximum/);
+    const res = engine.placeWager(t.playerId, 60);
+    expect(Math.abs(res.delta)).toBeGreaterThanOrEqual(60);
+  });
+
+  it("ignores the table min/max wager", () => {
+    const { engine } = skipOrPot(3, { ante: 100, minWager: 10, maxWager: 50, startingBalance: 1000 });
+    engine.start();
+    expect(engine.turn!.limits.min).toBe(300);
+  });
+
+  it("the pot bet is the full pot even if the player can't cover a loss", () => {
+    const { engine } = skipOrPot(2, { ante: 100, startingBalance: 300, matchPenalty: 2 });
+    engine.start();
+    // pot 200, balance 200 — a post would cost 400, more than they have
+    expect(engine.turn!.limits).toEqual({ min: 200, max: 200, canPlay: true });
+  });
+
+  it("a loss beyond the balance triggers an automatic buy-in that counts against the score", () => {
+    const { engine } = skipOrPot(2, { ante: 100, startingBalance: 300, matchPenalty: 2 });
+    engine.start();
+    const p = engine.getPlayer(engine.turn!.playerId)!;
+    rigThird(engine, "match"); // lose 2 × 200 = 400 with only 200 in hand
+    const res = engine.placeWager(p.id, 200);
+    expect(res.delta).toBe(-400);
+    expect(res.entry.buyIns).toBe(1);
+    expect(engine.turn!.buyIns).toBe(1);
+    expect(p.balance).toBe(200 - 400 + 300); // 100 left after paying from the fresh stack
+    expect(p.stats.buyIns).toBe(1);
+    expect(p.status).toBe("active");
+    expect(engine.pot).toBe(600);
+    expect(engine.events.some((e) => /bought back in/.test(e.text))).toBe(true);
+    engine.finish("test");
+    // score = 100 − 300 = −200, so the other player (200 chips) ranks first
+    expect(engine.standings[0]).not.toBe(p.id);
+  });
+
+  it("a loss that lands exactly on zero also buys back in", () => {
+    const { engine } = skipOrPot(2, { ante: 100, startingBalance: 300, matchPenalty: 1 });
+    engine.start();
+    const p = engine.getPlayer(engine.turn!.playerId)!;
+    rigThird(engine, "lose"); // lose 200 with exactly 200 in hand
+    engine.placeWager(p.id, 200);
+    expect(p.balance).toBe(300);
+    expect(p.stats.buyIns).toBe(1);
+  });
+
+  it("the ante is always paid in full, buying back in if needed", () => {
+    const { engine, players } = skipOrPot(2, { ante: 100, startingBalance: 150 });
+    engine.start(); // both pay 100 → 50 left
+    players[0].balance = 30;
+    players[1].balance = 30;
+    // Skip both turns so the next round's ante comes due.
+    engine.pass(engine.turn!.playerId);
+    engine.advance();
+    engine.pass(engine.turn!.playerId);
+    engine.advance();
+    expect(engine.round).toBe(2);
+    for (const p of players) {
+      expect(p.stats.antes).toBe(200);
+      expect(p.stats.buyIns).toBe(1);
+      expect(p.balance).toBe(30 - 100 + 150);
+    }
+  });
+
+  it("Classic mode never buys in", () => {
+    const { engine } = setup(2, { ante: 100, startingBalance: 300 });
+    engine.start();
+    const p = engine.getPlayer(engine.turn!.playerId)!;
+    rigThird(engine, "match");
+    engine.placeWager(p.id, engine.turn!.limits.max);
+    expect(p.stats.buyIns).toBe(0);
+    expect(p.balance).toBeGreaterThanOrEqual(0);
+  });
+
+  it("a winning pot bet takes the whole pot", () => {
+    const { engine } = skipOrPot(3, { ante: 20 });
+    engine.start();
+    ensureWinnableSpreadSkipping(engine);
+    const p = engine.getPlayer(engine.turn!.playerId)!;
+    const [balance, pot] = [p.balance, engine.pot];
+    rigThird(engine, "win");
+    engine.placeWager(p.id, pot);
+    expect(p.balance).toBe(balance + pot);
+    expect(engine.pot).toBe(0);
+    engine.advance();
+    expect(engine.pot).toBeGreaterThan(0); // everyone re-antes
+  });
+
+  it("players can skip: no chips move and no third card is dealt", () => {
+    const { engine, players } = skipOrPot(3);
+    engine.start();
+    const pot = engine.pot;
+    const balance = players[0].balance;
+    const dealt = engine.deck.dealt;
+    const entry = engine.pass(players[0].id);
+    expect(entry).toMatchObject({ outcome: "pass", wager: 0, delta: 0 });
+    expect(entry.cards[2]).toBeNull();
+    expect(engine.pot).toBe(pot);
+    expect(players[0].balance).toBe(balance);
+    expect(players[0].stats.passes).toBe(1);
+    expect(engine.deck.dealt).toBe(dealt);
+    expect(engine.turn?.phase).toBe("reveal");
+    engine.advance();
+    expect(engine.turn?.playerId).toBe(players[1].id);
+  });
+
+  it("timeouts skip instead of betting the pot", () => {
+    const { engine } = skipOrPot(2);
+    engine.start();
+    engine.autoWager();
+    expect(engine.history[0]).toMatchObject({ outcome: "pass", auto: true });
+  });
+
+  it("skipping is not allowed in Classic mode, and only on your own turn", () => {
+    const classic = setup(2);
+    classic.engine.start();
+    expect(() => classic.engine.pass(classic.engine.turn!.playerId)).toThrow(/Skip or Pot/);
+    const { engine, players } = skipOrPot(2);
+    engine.start();
+    expect(() => engine.pass(players[1].id)).toThrow(/isn't your turn/);
+  });
+
+  it("full games conserve chips with bots skipping or betting the pot", () => {
+    for (let game = 0; game < 30; game++) {
+      const n = 2 + (game % 9);
+      const engine = new GameEngine({ ...DEFAULT_SETTINGS, mode: "skip-or-pot", startingBalance: 300, ante: 20, rounds: 12 });
+      for (let i = 0; i < n; i++) engine.addPlayer(`B${i}`, true);
+      engine.start();
+      const total = () => n * 300 + engine.players.reduce((s, p) => s + p.stats.buyIns, 0) * 300;
+      let guard = 0;
+      while (engine.phase === "playing" && guard++ < 2000) {
+        const t = engine.turn!;
+        if (shouldBotPass(t, engine.settings)) engine.pass(t.playerId);
+        else {
+          const amount = decideBotWager(t, engine.pot, engine.settings);
+          expect(amount).toBe(t.limits.max);
+          engine.placeWager(t.playerId, amount);
+        }
+        // Chips are conserved apart from stacks added by buy-ins.
+        expect(engine.totalChips()).toBe(total());
+        for (const p of engine.players) {
+          expect(p.balance).toBeGreaterThan(0);
+          expect(p.status).toBe("active");
+          // Ledger identity: net profit = bet results − antes paid.
+          expect(ledgerFor(p, engine.settings).net).toBe(p.stats.net - p.stats.antes);
+        }
+        // All nets plus the pot sum to zero — every chip is accounted for.
+        const nets = engine.players.reduce((s, p) => s + ledgerFor(p, engine.settings).net, 0);
+        expect(nets + engine.pot).toBe(0);
+        engine.advance();
+      }
+      expect(engine.phase).toBe("finished");
+    }
+  });
+});
+
+/** Skip past unwinnable spreads (skip-or-pot mode) until a winnable one is dealt. */
+function ensureWinnableSpreadSkipping(engine: GameEngine) {
+  for (let i = 0; i < 500; i++) {
+    const t = engine.turn!;
+    if (Math.abs(t.cards[0].rank - t.cards[1].rank) >= 2) return;
+    engine.pass(t.playerId);
+    engine.advance();
+  }
+  throw new Error("couldn't find a winnable spread");
+}
