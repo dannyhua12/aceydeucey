@@ -2,32 +2,48 @@
 
 import { useState } from "react";
 import { request } from "@/lib/socket";
-import { clampWager, expectedValuePerChip } from "@/shared/rules";
-import type { PublicRoomState } from "@/shared/types";
+import { rankLabel } from "@/shared/cards";
+import { clampWager } from "@/shared/rules";
+import type { Odds, PairCall, PublicRoomState } from "@/shared/types";
 import { formatChips, useCountdown } from "./ui";
 
-function pct(n: number) {
-  return `${Math.round(n * 100)}%`;
-}
-
-function OddsBar({ win, lose, match }: { win: number; lose: number; match: number }) {
+/** Over/under picker shown when the two posts are a pair. */
+function PairCallPicker({
+  rank,
+  pairOdds,
+  call,
+  onChange,
+}: {
+  rank: string;
+  pairOdds: Record<PairCall, Odds>;
+  call: PairCall | null;
+  onChange: (c: PairCall) => void;
+}) {
   return (
-    <div>
-      <div className="flex h-2 overflow-hidden rounded-full bg-white/10">
-        <div className="bg-emerald-400" style={{ width: pct(win) }} />
-        <div className="bg-red-400/80" style={{ width: pct(lose) }} />
-        <div className="bg-amber-400" style={{ width: pct(match) }} />
-      </div>
-      <div className="mt-1.5 flex justify-between text-[11px] text-white/70">
-        <span>
-          <span className="text-emerald-300">●</span> Win {pct(win)}
-        </span>
-        <span>
-          <span className="text-red-300">●</span> Outside {pct(lose)}
-        </span>
-        <span>
-          <span className="text-amber-300">●</span> Post {pct(match)}
-        </span>
+    <div className="mb-3">
+      <p className="mb-2 text-xs text-white/70">
+        A pair of {rank}s! Call it: will the next card be <span className="text-gold-200">higher</span> or{" "}
+        <span className="text-gold-200">lower</span>? Another {rank} hits the post.
+      </p>
+      <div className="grid grid-cols-2 gap-2">
+        {(["higher", "lower"] as const).map((c) => {
+          // Only rules out impossible calls (Aces can't go lower, Kings can't go higher); no odds are shown.
+          const impossible = pairOdds[c].win === 0;
+          return (
+            <button
+              key={c}
+              type="button"
+              onClick={() => onChange(c)}
+              disabled={impossible}
+              aria-pressed={call === c}
+              className={`rounded-xl px-2 py-2.5 text-sm font-bold tracking-wide uppercase ring-1 transition disabled:cursor-not-allowed disabled:opacity-35 ${
+                call === c ? "bg-gold-400/25 text-gold-100 ring-gold-300/80" : "bg-white/5 text-white/85 ring-white/15 hover:bg-white/10"
+              }`}
+            >
+              {c === "higher" ? "▲ Higher" : "▼ Lower"}
+            </button>
+          );
+        })}
       </div>
     </div>
   );
@@ -79,6 +95,9 @@ export function WagerPanel({
   const setText = (t: string) => setInput({ turnId, text: t, error: null });
   const setError = (e: string | null) => setInput({ turnId, text, error: e });
   const [busy, setBusy] = useState(false);
+  // Higher/lower call on a pair, tagged with its turn like the wager input.
+  const [pick, setPick] = useState<{ turnId: number; call: PairCall } | null>(null);
+  const call = pick?.turnId === turnId ? pick.call : null;
   const seconds = useCountdown(turn?.phase === "wagering" ? turn.deadline : null, clockOffset);
 
   const active = turn ? state.players.find((p) => p.id === turn.playerId) : null;
@@ -118,17 +137,34 @@ export function WagerPanel({
 
   const halfPot = clampWager(Math.floor(state.pot / 2), limits);
   const fill = limits.max > limits.min ? ((amount - limits.min) / (limits.max - limits.min)) * 100 : 100;
-  const ev = expectedValuePerChip(turn.odds, state.settings.matchPenalty);
+  const pairOdds = turn.pairOdds;
+  const needsCall = !!pairOdds && !call;
   const parsed = Number(text);
   const textValid = text !== "" && Number.isInteger(parsed) && parsed >= limits.min && parsed <= limits.max;
+  const picker = pairOdds && (
+    <PairCallPicker
+      rank={rankLabel(turn.cards[0].rank)}
+      pairOdds={pairOdds}
+      call={call}
+      onChange={(c) => {
+        setPick({ turnId, call: c });
+        setError(null);
+      }}
+    />
+  );
+  const callPayload = pairOdds && call ? { call } : {};
 
   const submit = async () => {
+    if (needsCall) {
+      setError("Call higher or lower first.");
+      return;
+    }
     if (!textValid) {
       setError(`Enter a whole number between ${limits.min} and ${limits.max}.`);
       return;
     }
     setBusy(true);
-    const res = await request("game:wager", { amount: parsed, turnId: turn.id });
+    const res = await request("game:wager", { amount: parsed, turnId: turn.id, ...callPayload });
     setBusy(false);
     if (!res.ok) setError(res.error);
   };
@@ -143,7 +179,7 @@ export function WagerPanel({
       const res =
         kind === "skip"
           ? await request("game:pass", { turnId: turn.id })
-          : await request("game:wager", { amount: potBet, turnId: turn.id });
+          : await request("game:wager", { amount: potBet, turnId: turn.id, ...callPayload });
       setBusy(false);
       if (!res.ok) setError(res.error);
     };
@@ -159,11 +195,7 @@ export function WagerPanel({
           {seconds !== null && <TurnTimer seconds={seconds} total={state.settings.turnTimeSec} />}
         </div>
 
-        <OddsBar {...turn.odds} />
-        <p className={`mt-1 text-[11px] ${ev > 0 ? "text-emerald-300/80" : "text-white/45"}`}>
-          Expected value: {ev >= 0 ? "+" : ""}
-          {ev.toFixed(2)} chips per chip bet{ev <= 0 ? " — skipping is probably wise." : ""}
-        </p>
+        {picker}
 
         {mayBuyIn && (
           <p className="mt-3 rounded-lg bg-amber-400/10 px-3 py-2 text-xs leading-snug text-amber-200 ring-1 ring-amber-400/30">
@@ -187,10 +219,10 @@ export function WagerPanel({
           <button
             type="button"
             onClick={() => void act("pot")}
-            disabled={busy}
+            disabled={busy || needsCall}
             className="btn-gold rounded-xl py-3 text-base font-bold tracking-wide uppercase"
           >
-            {busy ? "Dealing…" : `Pot! Bet ${formatChips(potBet)}`}
+            {busy ? "Dealing…" : needsCall ? "Call higher or lower" : `Pot! Bet ${formatChips(potBet)}`}
           </button>
         </div>
       </div>
@@ -209,13 +241,9 @@ export function WagerPanel({
         {seconds !== null && <TurnTimer seconds={seconds} total={state.settings.turnTimeSec} />}
       </div>
 
-      <OddsBar {...turn.odds} />
-      <p className={`mt-1 text-[11px] ${ev > 0 ? "text-emerald-300/80" : "text-white/45"}`}>
-        Expected value: {ev >= 0 ? "+" : ""}
-        {ev.toFixed(2)} chips per chip wagered{ev <= 0 ? " — consider the minimum." : ""}
-      </p>
+      {picker}
 
-      <div className="mt-4 flex items-center gap-3">
+      <div className="flex items-center gap-3">
         <input
           type="range"
           className="wager-range flex-1"
@@ -271,10 +299,10 @@ export function WagerPanel({
       <button
         type="button"
         onClick={() => void submit()}
-        disabled={busy || !textValid}
+        disabled={busy || !textValid || needsCall}
         className="btn-gold mt-3 w-full rounded-xl py-3 text-base font-bold tracking-wide uppercase"
       >
-        {busy ? "Dealing…" : `Wager ${textValid ? formatChips(parsed) : "—"} & Deal`}
+        {busy ? "Dealing…" : needsCall ? "Call higher or lower" : `Wager ${textValid ? formatChips(parsed) : "—"} & Deal`}
       </button>
     </div>
   );

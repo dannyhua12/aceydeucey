@@ -36,9 +36,9 @@ export class InfiniteDeck {
     return this.rigged.shift() ?? FULL_DECK[this.rand(FULL_DECK.length)];
   }
 
+  /** Resets the dealt counter. Stacked test cards are kept so tests can rig the opening deal. */
   reset(): void {
     this.dealtCount = 0;
-    this.rigged = [];
   }
 
   /** Test helper: force the next cards drawn. */
