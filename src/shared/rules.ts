@@ -2,7 +2,7 @@
  * Pure In-Between rules. Shared by the server (authoritative) and the client
  * (for UI hints only — the server always re-validates).
  */
-import type { Card, GameMode, GameSettings, Odds, Outcome, Rank, WagerLimits } from "./types";
+import type { Card, GameMode, GameSettings, Odds, Outcome, PairCall, Rank, WagerLimits } from "./types";
 
 export interface Spread {
   low: Rank;
@@ -13,18 +13,35 @@ export function spreadOf(a: Card, b: Card): Spread {
   return { low: Math.min(a.rank, b.rank) as Rank, high: Math.max(a.rank, b.rank) as Rank };
 }
 
+export function isPair(a: Card, b: Card): boolean {
+  return a.rank === b.rank;
+}
+
 /**
  * Classify the third card.
  * - strictly between the two posts → win
  * - same rank as either post → match (double / penalty loss)
  * - otherwise → lose
- * Pairs and consecutive cards have no winning cards; they can only lose or match.
+ * Consecutive posts have no winning cards; they can only lose or match.
+ *
+ * Pairs (over/under): the player calls higher or lower. A third card on the
+ * called side wins, the other side loses, and the same rank is a match.
  */
-export function evaluateThirdCard(first: Card, second: Card, third: Card): Outcome {
+export function evaluateThirdCard(first: Card, second: Card, third: Card, call?: PairCall | null): Outcome {
+  if (isPair(first, second)) {
+    if (third.rank === first.rank) return "match";
+    if (!call) return "lose";
+    return (call === "higher") === third.rank > first.rank ? "win" : "lose";
+  }
   const { low, high } = spreadOf(first, second);
   if (third.rank === low || third.rank === high) return "match";
   if (third.rank > low && third.rank < high) return "win";
   return "lose";
+}
+
+/** The call with more winning ranks for a pair (Ace is low, so Aces → higher, Kings → lower; 7s → higher). */
+export function bestPairCall(rank: Rank): PairCall {
+  return rank <= 7 ? "higher" : "lower";
 }
 
 /** Balance change for the wagering player given an outcome. */
@@ -120,12 +137,12 @@ export function clampWager(amount: number, limits: WagerLimits): number {
 }
 
 /** Probability of each outcome when the third card is drawn uniformly from `deck` (the full 52 for an infinite deck). */
-export function computeOdds(first: Card, second: Card, remaining: readonly Card[]): Odds {
+export function computeOdds(first: Card, second: Card, remaining: readonly Card[], call?: PairCall | null): Odds {
   if (remaining.length === 0) return { win: 0, lose: 0, match: 0 };
   let win = 0;
   let match = 0;
   for (const c of remaining) {
-    const o = evaluateThirdCard(first, second, c);
+    const o = evaluateThirdCard(first, second, c, call);
     if (o === "win") win++;
     else if (o === "match") match++;
   }

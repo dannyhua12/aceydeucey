@@ -38,6 +38,8 @@ export interface GameSettings {
 }
 
 export type Outcome = "win" | "lose" | "match";
+/** When the two posts are a pair, the player calls whether the third card will be higher or lower. */
+export type PairCall = "higher" | "lower";
 /** Result of a turn: a settled wager, or a skip (Skip-or-Pot mode). */
 export type TurnResult = Outcome | "pass";
 
@@ -95,7 +97,12 @@ export interface TurnState {
   /** Change to the active player's balance (negative on loss). */
   delta: number;
   limits: WagerLimits;
+  /** Odds for a normal spread; for a pair, the odds of the better call. */
   odds: Odds;
+  /** Pair posts: odds for each call (null when the posts aren't a pair). */
+  pairOdds: Record<PairCall, Odds> | null;
+  /** The player's higher/lower call on a pair (null otherwise). */
+  call: PairCall | null;
   /** Epoch ms when an automatic minimum wager will be placed; null = no limit. */
   deadline: number | null;
   /** True when the wager was placed automatically (timeout / disconnect). */
@@ -112,6 +119,8 @@ export interface HistoryEntry {
   /** Third card is null when the player passed. */
   cards: [Card, Card, Card | null];
   wager: number;
+  /** Higher/lower call when the posts were a pair. */
+  call: PairCall | null;
   outcome: TurnResult;
   delta: number;
   potAfter: number;

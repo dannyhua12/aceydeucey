@@ -84,6 +84,8 @@ export const joinRoomSchema = z.object({
 
 export const wagerSchema = z.object({
   amount: z.number().int("Wager must be a whole number.").min(1).max(LIMITS.maxBalance),
+  /** Required when the posts are a pair (over/under). */
+  call: z.enum(["higher", "lower"]).optional(),
   turnId: z.number().int().optional(),
 });
 

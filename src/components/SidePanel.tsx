@@ -27,7 +27,7 @@ function History({ state, meId }: { state: PublicRoomState; meId: string | null 
               {h.auto && <span className="ml-1 text-[10px] text-white/40">(auto)</span>}
             </div>
             <div className="text-[11px] text-white/45">
-              R{h.round} · {h.outcome === "pass" ? "skipped" : `bet ${h.wager.toLocaleString()}`} · pot {h.potAfter.toLocaleString()}
+              R{h.round} · {h.outcome === "pass" ? "skipped" : `bet ${h.wager.toLocaleString()}${h.call ? ` ${h.call === "higher" ? "▲" : "▼"}` : ""}`} · pot {h.potAfter.toLocaleString()}
               {h.buyIns > 0 && <span className="text-amber-300"> · bought in{h.buyIns > 1 ? ` ×${h.buyIns}` : ""}</span>}
             </div>
           </div>

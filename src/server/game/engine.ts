@@ -1,5 +1,7 @@
 import { randomBytes, randomUUID } from "node:crypto";
 import {
+  bestPairCall,
+  isPair,
   playerScore,
   settleWithBuyIns,
   computeOdds,
@@ -15,6 +17,7 @@ import type {
   GameSettings,
   HistoryEntry,
   Outcome,
+  PairCall,
   PlayerStats,
   PlayerStatus,
   PublicPlayer,
@@ -321,6 +324,12 @@ export class GameEngine {
   private dealTurn(player: PlayerState, limits: TurnState["limits"]): void {
     const first = this.deck.draw();
     const second = this.deck.draw();
+    const pairOdds = isPair(first, second)
+      ? {
+          higher: computeOdds(first, second, this.deck.cards, "higher"),
+          lower: computeOdds(first, second, this.deck.cards, "lower"),
+        }
+      : null;
     this.turn = {
       id: ++this.turnCounter,
       playerId: player.id,
@@ -331,14 +340,20 @@ export class GameEngine {
       outcome: null,
       delta: 0,
       limits,
-      odds: computeOdds(first, second, this.deck.cards),
+      odds: pairOdds ? pairOdds[bestPairCall(first.rank)] : computeOdds(first, second, this.deck.cards),
+      pairOdds,
+      call: null,
       deadline: null,
       auto: false,
       buyIns: 0,
     };
   }
 
-  placeWager(playerId: string, amount: unknown, auto = false): WagerResult {
+  /**
+   * Settle a wager. On a pair the player calls higher or lower; if no call is
+   * given (e.g. an automatic wager) the call with better odds is used.
+   */
+  placeWager(playerId: string, amount: unknown, call: PairCall | null = null, auto = false): WagerResult {
     const turn = this.turn;
     if (this.phase !== "playing" || !turn) throw new GameError("There is no active turn.");
     if (turn.playerId !== playerId) throw new GameError("It isn't your turn.");
@@ -352,8 +367,9 @@ export class GameEngine {
     if (!check.ok) throw new GameError(check.error);
     const wager = check.amount;
 
+    const pairCall = turn.pairOdds ? (call ?? bestPairCall(turn.cards[0].rank)) : null;
     const third = this.deck.draw();
-    const outcome = evaluateThirdCard(turn.cards[0], turn.cards[1], third);
+    const outcome = evaluateThirdCard(turn.cards[0], turn.cards[1], third, pairCall);
     const delta = settlementDelta(outcome, wager, this.settings.matchPenalty);
 
     player.balance += delta;
@@ -376,7 +392,7 @@ export class GameEngine {
     player.lastOutcome = outcome;
     player.lastDelta = delta;
 
-    Object.assign(turn, { phase: "reveal", third, wager, outcome, delta, deadline: null, auto, buyIns });
+    Object.assign(turn, { phase: "reveal", third, wager, call: pairCall, outcome, delta, deadline: null, auto, buyIns });
 
     const entry: HistoryEntry = {
       id: ++this.historyCounter,
@@ -385,6 +401,7 @@ export class GameEngine {
       playerName: player.name,
       cards: [turn.cards[0], turn.cards[1], third],
       wager,
+      call: pairCall,
       outcome,
       delta,
       potAfter: this.pot,
@@ -418,6 +435,7 @@ export class GameEngine {
       playerName: player.name,
       cards: [turn.cards[0], turn.cards[1], null],
       wager: 0,
+      call: null,
       outcome: "pass",
       delta: 0,
       potAfter: this.pot,
@@ -444,7 +462,7 @@ export class GameEngine {
     }
     const limits = getWagerLimits(player.balance, this.pot, this.settings);
     this.log(`${player.name} ran out of time — minimum wager placed.`);
-    return this.placeWager(player.id, limits.min, true);
+    return this.placeWager(player.id, limits.min, null, true);
   }
 
   /** Called once the reveal has been shown; moves on to the next turn. */

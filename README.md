@@ -17,7 +17,7 @@ Built with **Next.js 16 · TypeScript · Tailwind CSS 4 · Node.js · Socket.IO 
 - **Live ledger:** a Ledger tab (or press **L** anywhere in a game) shows each player's total bought in (starting chips + buy-ins), current chips, and net profit/loss, sorted like a leaderboard.
 - **Two game modes:** Classic and Skip or Pot (see below), chosen by the host in the lobby.
 - **Customizable rules:** starting balance, min/max wager, ante, post (match) penalty multiplier, number of rounds (or unlimited) and turn timer.
-- **Polished table:** dark green felt with gold accents, realistic cards (pips and face cards), deal and flip animations, a pot counter, win/lose/post banners, a hand history, odds display, a wager slider with manual input, and **Min / ½ Pot / Max** buttons. Works on desktop and mobile.
+- **Polished table:** dark green felt with gold accents, realistic cards (pips and face cards), deal and flip animations, a pot counter, win/lose/post banners, a hand history, a wager slider with manual input, and **Min / ½ Pot / Max** buttons. Works on desktop and mobile.
 
 ## Game modes
 
@@ -38,7 +38,8 @@ Built with **Next.js 16 · TypeScript · Tailwind CSS 4 · Node.js · Socket.IO 
 | Strictly between | Player wins 1× the wager from the pot |
 | Outside | Player loses 1× the wager to the pot |
 | Matches a post | Player loses **penalty ×** the wager to the pot (default 2×) |
-| Pairs / consecutive | Still require a wager (they can only lose or hit the post) |
+| Pairs (over/under) | The player calls **Higher** or **Lower** before the third card. The called side wins 1×, the other side loses 1×, and a third card of the same rank hits the post. Aces can only go higher and Kings only lower. An automatic wager uses the call with better odds. |
+| Consecutive | Still require a wager (they can only lose or hit the post) |
 | Wager limits | `max = min(table max, pot, floor(balance ÷ penalty))`. You can never win more than the pot or lose more than you have. If that cap falls below the table minimum, the minimum is lowered (wagering is mandatory). |
 | Ante | Every active player antes at the start of each round. If the pot is emptied, everyone antes again. |
 | Bust | A player who can't cover a 1-chip wager with the penalty is out. |
@@ -151,7 +152,7 @@ npm test
 
 86 tests cover:
 
-- **Rules:** between / outside / post evaluation, Ace-low, pairs and consecutive cards can never win, payouts, penalty multipliers.
+- **Rules:** between / outside / post evaluation, Ace-low, pair over/under calls, consecutive cards can never win, payouts, penalty multipliers.
 - **Wager validation:** pot cap, double-loss cap, lowered minimum, rejection of fractional, negative, NaN, string and out-of-range wagers. A sweep checks that no allowed wager can ever exceed the pot or the balance.
 - **Deck:** 52 unique cards, draws always come from the full deck (with replacement), rank distribution is uniform.
 - **Skip or Pot mode:** the bet is always the full pot (min/max ignored), automatic buy-ins after losses and antes (including multiple buy-ins and landing exactly on zero), buy-ins lowering the final score, skips move no chips and deal no card, timeouts skip, skipping is rejected in Classic, and full bot games conserve chips.

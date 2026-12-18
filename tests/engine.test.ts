@@ -1,9 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { decideBotWager, shouldBotPass } from "../src/server/game/bot";
 import { GameEngine, GameError } from "../src/server/game/engine";
-import { evaluateThirdCard, getWagerLimits, ledgerFor } from "../src/shared/rules";
+import { makeCard } from "../src/shared/cards";
+import { bestPairCall, evaluateThirdCard, getWagerLimits, ledgerFor } from "../src/shared/rules";
 import { DEFAULT_SETTINGS } from "../src/shared/schemas";
-import type { Card, GameSettings, Outcome } from "../src/shared/types";
+import type { GameSettings, Outcome, PairCall } from "../src/shared/types";
 
 function setup(n = 3, overrides: Partial<GameSettings> = {}) {
   const engine = new GameEngine({ ...DEFAULT_SETTINGS, ...overrides });
@@ -11,15 +12,23 @@ function setup(n = 3, overrides: Partial<GameSettings> = {}) {
   return { engine, players };
 }
 
-/** Put a card with the requested outcome on top of the deck. */
-function rigThird(engine: GameEngine, outcome: Outcome): Card {
+/**
+ * Put a card with the requested outcome on top of the deck. On a pair, the
+ * default (best) call is tried first, then the other one (e.g. a pair of Aces
+ * can only lose on a "lower" call). Returns the call to pass to placeWager.
+ */
+function rigThird(engine: GameEngine, outcome: Outcome): PairCall | null {
   const turn = engine.turn!;
-  const card = engine.deck
-    .cards
-    .find((c) => evaluateThirdCard(turn.cards[0], turn.cards[1], c) === outcome);
-  if (!card) throw new Error(`no ${outcome} card available`);
-  engine.deck.stackNext([card]);
-  return card;
+  const best = bestPairCall(turn.cards[0].rank);
+  const calls: (PairCall | null)[] = turn.pairOdds ? [best, best === "higher" ? "lower" : "higher"] : [null];
+  for (const call of calls) {
+    const card = engine.deck.cards.find((c) => evaluateThirdCard(turn.cards[0], turn.cards[1], c, call) === outcome);
+    if (card) {
+      engine.deck.stackNext([card]);
+      return call;
+    }
+  }
+  throw new Error(`no ${outcome} card available`);
 }
 
 /** Redeal until the current spread allows a win (so tests can force any outcome). */
@@ -105,8 +114,8 @@ describe("GameEngine round flow", () => {
     engine.start();
     const p = engine.getPlayer(engine.turn!.playerId)!;
     const [balance, pot] = [p.balance, engine.pot];
-    rigThird(engine, "lose");
-    engine.placeWager(p.id, 40);
+    const call = rigThird(engine, "lose");
+    engine.placeWager(p.id, 40, call);
     expect(p.balance).toBe(balance - 40);
     expect(engine.pot).toBe(pot + 40);
   });
@@ -123,6 +132,68 @@ describe("GameEngine round flow", () => {
     expect(p.balance).toBe(balance - 120);
     expect(engine.pot).toBe(pot + 120);
     expect(engine.history[0]).toMatchObject({ outcome: "match", delta: -120, wager: 40 });
+  });
+
+  it("pairs are over/under: the call decides win or lose, the same rank is a post", () => {
+    const { engine } = setup(3, { ante: 100, maxWager: 1000 });
+    engine.deck.stackNext([makeCard(5, "S"), makeCard(5, "H")]);
+    engine.start();
+    const turn = engine.turn!;
+    expect(turn.pairOdds).not.toBeNull();
+    expect(turn.pairOdds!.higher.win).toBeCloseTo(32 / 52); // 6..K
+    expect(turn.pairOdds!.lower.win).toBeCloseTo(16 / 52); // A..4
+    expect(turn.odds).toEqual(turn.pairOdds!.higher); // best call
+
+    const p = engine.getPlayer(turn.playerId)!;
+    const [balance, pot] = [p.balance, engine.pot];
+    engine.deck.stackNext([makeCard(3, "D")]);
+    const res = engine.placeWager(p.id, 50, "lower");
+    expect(res.outcome).toBe("win");
+    expect(p.balance).toBe(balance + 50);
+    expect(engine.pot).toBe(pot - 50);
+    expect(engine.turn!.call).toBe("lower");
+    expect(engine.history[0].call).toBe("lower");
+  });
+
+  it("a wrong call loses 1x the wager", () => {
+    const { engine } = setup(3, { ante: 100, maxWager: 1000 });
+    engine.deck.stackNext([makeCard(9, "S"), makeCard(9, "C"), makeCard(12, "D")]);
+    engine.start();
+    const p = engine.getPlayer(engine.turn!.playerId)!;
+    const balance = p.balance;
+    const res = engine.placeWager(p.id, 40, "lower");
+    expect(res.outcome).toBe("lose");
+    expect(p.balance).toBe(balance - 40);
+  });
+
+  it("a third card of the pair's rank is a post whichever way you call", () => {
+    for (const call of ["higher", "lower"] as const) {
+      const { engine } = setup(2, { ante: 100, matchPenalty: 2 });
+      engine.deck.stackNext([makeCard(9, "S"), makeCard(9, "C"), makeCard(9, "H")]);
+      engine.start();
+      const res = engine.placeWager(engine.turn!.playerId, 30, call);
+      expect(res.outcome).toBe("match");
+      expect(res.delta).toBe(-60);
+    }
+  });
+
+  it("non-pair spreads ignore any call that is sent", () => {
+    const { engine } = setup(2, { ante: 100 });
+    engine.deck.stackNext([makeCard(3, "S"), makeCard(9, "C"), makeCard(5, "H")]);
+    engine.start();
+    expect(engine.turn!.pairOdds).toBeNull();
+    const res = engine.placeWager(engine.turn!.playerId, 20, "higher");
+    expect(res.outcome).toBe("win");
+    expect(engine.turn!.call).toBeNull();
+  });
+
+  it("an automatic wager on a pair uses the better call", () => {
+    const { engine } = setup(2, { ante: 100 });
+    engine.deck.stackNext([makeCard(12, "S"), makeCard(12, "C"), makeCard(4, "H")]);
+    engine.start();
+    const res = engine.autoWager()!;
+    expect(engine.turn!.call).toBe("lower");
+    expect(res.outcome).toBe("win");
   });
 
   it("rejects a second wager on the same turn", () => {
@@ -209,7 +280,8 @@ describe("GameEngine round flow", () => {
       const t = engine.turn!;
       const low = Math.min(t.cards[0].rank, t.cards[1].rank);
       const high = Math.max(t.cards[0].rank, t.cards[1].rank);
-      const winRanks = Math.max(0, high - low - 1);
+      // Pairs: the better of higher (ranks above) or lower (ranks below).
+      const winRanks = low === high ? Math.max(13 - low, low - 1) : Math.max(0, high - low - 1);
       const matchCards = low === high ? 4 : 8;
       expect(t.odds.win).toBeCloseTo((winRanks * 4) / 52);
       expect(t.odds.match).toBeCloseTo(matchCards / 52);
@@ -336,8 +408,8 @@ describe("Skip or Pot mode", () => {
     const { engine } = skipOrPot(2, { ante: 100, startingBalance: 300, matchPenalty: 1 });
     engine.start();
     const p = engine.getPlayer(engine.turn!.playerId)!;
-    rigThird(engine, "lose"); // lose 200 with exactly 200 in hand
-    engine.placeWager(p.id, 200);
+    const call = rigThird(engine, "lose"); // lose 200 with exactly 200 in hand
+    engine.placeWager(p.id, 200, call);
     expect(p.balance).toBe(300);
     expect(p.stats.buyIns).toBe(1);
   });

@@ -2,7 +2,7 @@
 
 import { rankLabel } from "@/shared/cards";
 import { spreadOf } from "@/shared/rules";
-import type { PublicRoomState, TurnResult } from "@/shared/types";
+import type { PairCall, PublicRoomState, TurnResult } from "@/shared/types";
 import { PlayingCard } from "./PlayingCard";
 import { AnimatedNumber, Chip, signed } from "./ui";
 
@@ -13,6 +13,7 @@ function ResultBanner({
   name,
   buyIns,
   stack,
+  call,
 }: {
   outcome: TurnResult;
   delta: number;
@@ -20,6 +21,7 @@ function ResultBanner({
   name: string;
   buyIns: number;
   stack: number;
+  call: PairCall | null;
 }) {
   if (outcome === "pass") {
     return (
@@ -37,6 +39,8 @@ function ResultBanner({
     lose: { title: "Outside", tone: "text-red-300", ring: "ring-red-400/50", bg: "from-red-950/90 to-ink-950/90" },
     match: { title: "Hit the Post!", tone: "text-amber-300", ring: "ring-amber-400/60", bg: "from-amber-950/90 to-ink-950/90" },
   }[outcome];
+  if (call && outcome === "win") config.title = call === "higher" ? "Higher!" : "Lower!";
+  if (call && outcome === "lose") config.title = "Wrong Call";
   return (
     <div
       className={`animate-pop pointer-events-none absolute top-1/2 left-1/2 z-20 rounded-2xl bg-gradient-to-b ${config.bg} px-6 py-3 text-center shadow-2xl ring-2 ${config.ring} backdrop-blur`}
@@ -120,6 +124,7 @@ export function TableCenter({ state, meId }: { state: PublicRoomState; meId: str
                 name={isMe ? "You" : player.name}
                 buyIns={turn.buyIns}
                 stack={settings.startingBalance}
+                call={turn.call}
               />
             )}
           </>
@@ -142,7 +147,9 @@ export function TableCenter({ state, meId }: { state: PublicRoomState; meId: str
           <p className="text-white/85">
             <span className="font-semibold text-gold-200">{isMe ? "Your" : `${player.name}'s`}</span> turn ·{" "}
             {spread && spread.low === spread.high
-              ? `a pair of ${rankLabel(turn.cards[0].rank)}s — no cards between`
+              ? turn.call
+                ? `a pair of ${rankLabel(turn.cards[0].rank)}s — called ${turn.call === "higher" ? "▲ higher" : "▼ lower"}`
+                : `a pair of ${rankLabel(turn.cards[0].rank)}s — over or under?`
               : gap === 0
                 ? "consecutive cards — no cards between"
                 : `${gap} rank${gap === 1 ? "" : "s"} between ${rankLabel(spread!.low)} and ${rankLabel(spread!.high)}`}

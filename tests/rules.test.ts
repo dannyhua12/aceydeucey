@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { makeCard } from "../src/shared/cards";
 import {
+  bestPairCall,
   clampWager,
   computeOdds,
   evaluateThirdCard,
@@ -42,11 +43,34 @@ describe("evaluateThirdCard", () => {
     expect(evaluateThirdCard(c(11), c(13), c(12))).toBe("win"); // Q between J and K
   });
 
-  it("pairs can never win", () => {
+  it("pairs are over/under: the called side wins, the other loses, the same rank matches", () => {
     for (const third of createOrderedDeck()) {
-      const o = evaluateThirdCard(c(7), c(7, "H"), third);
-      expect(o).not.toBe("win");
-      expect(o).toBe(third.rank === 7 ? "match" : "lose");
+      const higher = evaluateThirdCard(c(7), c(7, "H"), third, "higher");
+      const lower = evaluateThirdCard(c(7), c(7, "H"), third, "lower");
+      if (third.rank === 7) {
+        expect(higher).toBe("match");
+        expect(lower).toBe("match");
+      } else if (third.rank > 7) {
+        expect([higher, lower]).toEqual(["win", "lose"]);
+      } else {
+        expect([higher, lower]).toEqual(["lose", "win"]);
+      }
+    }
+  });
+
+  it("Aces (low) can only go higher and Kings can only go lower", () => {
+    expect(computeOdds(c(1), c(1, "H"), createOrderedDeck(), "lower").win).toBe(0);
+    expect(computeOdds(c(1), c(1, "H"), createOrderedDeck(), "higher").win).toBeCloseTo(48 / 52);
+    expect(computeOdds(c(13), c(13, "H"), createOrderedDeck(), "higher").win).toBe(0);
+    expect(bestPairCall(1)).toBe("higher");
+    expect(bestPairCall(13)).toBe("lower");
+    expect(bestPairCall(6)).toBe("higher");
+    expect(bestPairCall(8)).toBe("lower");
+  });
+
+  it("a pair with no call can't win", () => {
+    for (const third of createOrderedDeck()) {
+      expect(evaluateThirdCard(c(7), c(7, "H"), third)).not.toBe("win");
     }
   });
 

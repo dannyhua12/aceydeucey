@@ -214,11 +214,11 @@ export function registerSocketHandlers(io: IOServer): RoomManager {
       "game:wager",
       handle((payload: unknown) => {
         const { room, playerId } = currentRoom(socket);
-        const { amount, turnId } = wagerSchema.parse(payload);
+        const { amount, call, turnId } = wagerSchema.parse(payload);
         if (turnId !== undefined && room.engine.turn?.id !== turnId) {
           throw new GameError("That turn has already ended.");
         }
-        room.mutate((e) => e.placeWager(playerId, amount));
+        room.mutate((e) => e.placeWager(playerId, amount, call ?? null));
       }),
     );
 
