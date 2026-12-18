@@ -111,6 +111,7 @@ describe("GameEngine round flow", () => {
 
   it("loses 1x the wager to the pot when the card is outside", () => {
     const { engine } = setup(3, { ante: 100 });
+    engine.deck.stackNext([makeCard(3, "S"), makeCard(9, "H")]); // an A–K deal would have no losing card
     engine.start();
     const p = engine.getPlayer(engine.turn!.playerId)!;
     const [balance, pot] = [p.balance, engine.pot];
@@ -218,17 +219,17 @@ describe("GameEngine round flow", () => {
     expect(engine.turn?.playerId).toBe(players[0].id);
   });
 
-  it("ends after the configured number of rounds", () => {
-    const { engine } = setup(2, { rounds: 2 });
+  it("has no round limit: play continues until the host ends the game", () => {
+    const { engine } = setup(2, { startingBalance: 1_000_000, ante: 1, minWager: 1, maxWager: 1 });
     engine.start();
-    let guard = 0;
-    while (engine.phase === "playing" && guard++ < 100) {
+    for (let i = 0; i < 60; i++) {
       engine.placeWager(engine.turn!.playerId, engine.turn!.limits.min);
       engine.advance();
     }
+    expect(engine.phase).toBe("playing");
+    expect(engine.round).toBeGreaterThan(25);
+    engine.finish("The host ended the game.");
     expect(engine.phase).toBe("finished");
-    expect(engine.round).toBe(2);
-    expect(engine.history).toHaveLength(4);
     expect(engine.standings).toHaveLength(2);
   });
 
@@ -274,7 +275,7 @@ describe("GameEngine round flow", () => {
   });
 
   it("uses an infinite deck: odds are fixed by the spread, never by earlier cards", () => {
-    const { engine } = setup(2, { rounds: 0 });
+    const { engine } = setup(2);
     engine.start();
     for (let i = 0; i < 300; i++) {
       const t = engine.turn!;
@@ -329,7 +330,7 @@ describe("full game simulation", () => {
         minWager: 5,
         maxWager: 150,
         matchPenalty,
-        rounds: game % 3 === 0 ? 0 : 15,
+
       });
       for (let i = 0; i < players; i++) engine.addPlayer(`P${i}`, true);
       const total = players * 200;
@@ -406,6 +407,7 @@ describe("Skip or Pot mode", () => {
 
   it("a loss that lands exactly on zero also buys back in", () => {
     const { engine } = skipOrPot(2, { ante: 100, startingBalance: 300, matchPenalty: 1 });
+    engine.deck.stackNext([makeCard(3, "S"), makeCard(9, "H")]); // an A–K deal would have no losing card
     engine.start();
     const p = engine.getPlayer(engine.turn!.playerId)!;
     const call = rigThird(engine, "lose"); // lose 200 with exactly 200 in hand
@@ -493,12 +495,13 @@ describe("Skip or Pot mode", () => {
   it("full games conserve chips with bots skipping or betting the pot", () => {
     for (let game = 0; game < 30; game++) {
       const n = 2 + (game % 9);
-      const engine = new GameEngine({ ...DEFAULT_SETTINGS, mode: "skip-or-pot", startingBalance: 300, ante: 20, rounds: 12 });
+      const engine = new GameEngine({ ...DEFAULT_SETTINGS, mode: "skip-or-pot", startingBalance: 300, ante: 20 });
       for (let i = 0; i < n; i++) engine.addPlayer(`B${i}`, true);
       engine.start();
       const total = () => n * 300 + engine.players.reduce((s, p) => s + p.stats.buyIns, 0) * 300;
       let guard = 0;
-      while (engine.phase === "playing" && guard++ < 2000) {
+      // No round limit and nobody busts in Skip or Pot, so play a fixed number of turns.
+      while (engine.phase === "playing" && guard++ < 12 * n) {
         const t = engine.turn!;
         if (shouldBotPass(t, engine.settings)) engine.pass(t.playerId);
         else {
@@ -519,7 +522,9 @@ describe("Skip or Pot mode", () => {
         expect(nets + engine.pot).toBe(0);
         engine.advance();
       }
-      expect(engine.phase).toBe("finished");
+      expect(engine.phase).toBe("playing");
+      engine.finish("The host ended the game.");
+      expect(engine.standings).toHaveLength(n);
     }
   });
 });

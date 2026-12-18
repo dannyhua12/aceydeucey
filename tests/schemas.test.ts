@@ -19,7 +19,6 @@ describe("settingsSchema", () => {
     [{ ante: 0 }, /./],
     [{ matchPenalty: 0 }, /./],
     [{ matchPenalty: 6 }, /./],
-    [{ rounds: -1 }, /./],
     [{ startingBalance: 10.5 }, /./],
     [{ turnTimeSec: 5 }, /./],
   ])("rejects %o", (patch, message) => {
@@ -28,8 +27,8 @@ describe("settingsSchema", () => {
     expect(res.error?.issues[0]?.message).toMatch(message);
   });
 
-  it("allows unlimited rounds and no turn timer", () => {
-    expect(settingsSchema.safeParse({ ...DEFAULT_SETTINGS, rounds: 0, turnTimeSec: 0 }).success).toBe(true);
+  it("allows no turn timer", () => {
+    expect(settingsSchema.safeParse({ ...DEFAULT_SETTINGS, turnTimeSec: 0 }).success).toBe(true);
   });
 });
 

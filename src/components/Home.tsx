@@ -188,7 +188,7 @@ export function Home() {
             >
               <span>Customize rules</span>
               <span className="text-xs text-white/45">
-                {settings.startingBalance} chips · ante {settings.ante} · {settings.rounds || "∞"} rounds {showSettings ? "▴" : "▾"}
+                {settings.startingBalance} chips · ante {settings.ante} {showSettings ? "▴" : "▾"}
               </span>
             </button>
             {showSettings && (

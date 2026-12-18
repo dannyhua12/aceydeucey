@@ -16,7 +16,7 @@ Built with **Next.js 16 · TypeScript · Tailwind CSS 4 · Node.js · Socket.IO 
 - **Practice mode:** 1–9 bots that size their bets using the odds for the spread.
 - **Live ledger:** a Ledger tab (or press **L** anywhere in a game) shows each player's total bought in (starting chips + buy-ins), current chips, and net profit/loss, sorted like a leaderboard.
 - **Two game modes:** Classic and Skip or Pot (see below), chosen by the host in the lobby.
-- **Customizable rules:** starting balance, min/max wager, ante, post (match) penalty multiplier, number of rounds (or unlimited) and turn timer.
+- **Customizable rules:** starting balance, min/max wager, ante, post (match) penalty multiplier and turn timer. There is no round limit.
 - **Polished table:** dark green felt with gold accents, realistic cards (pips and face cards), deal and flip animations, a pot counter, win/lose/post banners, a hand history, a wager slider with manual input, and **Min / ½ Pot / Max** buttons. Works on desktop and mobile.
 
 ## Game modes
@@ -43,7 +43,7 @@ Built with **Next.js 16 · TypeScript · Tailwind CSS 4 · Node.js · Socket.IO 
 | Wager limits | `max = min(table max, pot, floor(balance ÷ penalty))`. You can never win more than the pot or lose more than you have. If that cap falls below the table minimum, the minimum is lowered (wagering is mandatory). |
 | Ante | Every active player antes at the start of each round. If the pot is emptied, everyone antes again. |
 | Bust | A player who can't cover a 1-chip wager with the penalty is out. |
-| Game end | After the configured number of rounds, when only one player remains, or when the host ends it |
+| Game end | No round limit: play continues until the host ends the game or only one player has chips left |
 
 ## Project structure
 

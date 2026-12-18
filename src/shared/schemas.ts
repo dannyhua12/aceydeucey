@@ -8,7 +8,6 @@ export const DEFAULT_SETTINGS: GameSettings = {
   maxWager: 500,
   ante: 10,
   matchPenalty: 2,
-  rounds: 10,
   turnTimeSec: 45,
 };
 
@@ -17,7 +16,6 @@ export const LIMITS = {
   maxPlayers: 10,
   nameMax: 20,
   maxBalance: 1_000_000,
-  maxRounds: 100,
   maxPenalty: 5,
   maxTurnTime: 300,
 } as const;
@@ -35,7 +33,6 @@ export const settingsSchema = z
     maxWager: int(1, LIMITS.maxBalance),
     ante: int(1, LIMITS.maxBalance),
     matchPenalty: int(1, LIMITS.maxPenalty),
-    rounds: int(0, LIMITS.maxRounds),
     turnTimeSec: z.union([z.literal(0), int(10, LIMITS.maxTurnTime)]),
   })
   .refine((s) => s.minWager <= s.maxWager, {

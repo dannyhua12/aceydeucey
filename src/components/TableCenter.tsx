@@ -77,7 +77,6 @@ export function TableCenter({ state, meId }: { state: PublicRoomState; meId: str
           <div className="text-[10px] tracking-[0.2em] text-gold-200/60 uppercase">Round</div>
           <div className="font-display text-xl text-gold-100">
             {round}
-            <span className="text-sm text-gold-200/50">{settings.rounds > 0 ? ` / ${settings.rounds}` : " / ∞"}</span>
           </div>
         </div>
 

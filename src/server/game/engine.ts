@@ -474,16 +474,13 @@ export class GameEngine {
     this.continueGame();
   }
 
+  /** There is no round limit: a new round always starts. */
   private endRound(): void {
     this.turn = null;
-    if (this.settings.rounds > 0 && this.round >= this.settings.rounds) {
-      this.finish(`All ${this.settings.rounds} rounds have been played.`);
-      return;
-    }
     this.startRound();
   }
 
-  /** Ends the game (rounds complete, last player standing, or host decision). */
+  /** Ends the game (last player standing, or host decision). */
   finish(reason: string): void {
     if (this.phase === "finished") return;
     this.phase = "finished";

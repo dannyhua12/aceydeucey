@@ -31,8 +31,6 @@ export interface GameSettings {
   ante: number;
   /** How many times the wager is lost when the third card matches a post. */
   matchPenalty: number;
-  /** Number of rounds; 0 = unlimited. */
-  rounds: number;
   /** Seconds a player has to wager before a minimum wager is placed for them; 0 = no limit. */
   turnTimeSec: number;
 }
