@@ -23,7 +23,7 @@ export function GameOver({
     .map((id) => state.players.find((p) => p.id === id))
     .filter((p): p is NonNullable<typeof p> => !!p);
   const start = state.settings.startingBalance;
-  const anyBuyIns = ranked.some((p) => p.stats.buyIns > 0);
+  const anyBuyIns = ranked.some((p) => p.stats.boughtIn > 0);
 
   if (hidden) {
     return (
@@ -45,13 +45,13 @@ export function GameOver({
           {ranked[0] && (
             <p className="mt-1 text-white/70">
               {ranked[0].id === meId ? "You win" : `${ranked[0].name} wins`}{" "}
-              {anyBuyIns ? `with a score of ${formatChips(playerScore(ranked[0], state.settings))}` : `with ${formatChips(ranked[0].balance)} chips`}
+              {anyBuyIns ? `with a score of ${formatChips(playerScore(ranked[0]))}` : `with ${formatChips(ranked[0].balance)} chips`}
             </p>
           )}
         </div>
         <ol className="mt-5 space-y-2">
           {ranked.map((p, i) => {
-            const net = playerScore(p, state.settings) - start;
+            const net = playerScore(p) - start;
             return (
               <li
                 key={p.id}
@@ -66,11 +66,8 @@ export function GameOver({
                   <div className="text-[11px] text-white/45">
                     {p.stats.wins}W · {p.stats.losses}L · {p.stats.matches} posts
                     {p.stats.passes > 0 && ` · ${p.stats.passes} skips`}
-                    {p.stats.buyIns > 0 && (
-                      <span className="text-amber-300">
-                        {" "}
-                        · {p.stats.buyIns} buy-in{p.stats.buyIns > 1 ? "s" : ""} (−{formatChips(p.stats.buyIns * start)})
-                      </span>
+                    {p.stats.boughtIn > 0 && (
+                      <span className="text-amber-300"> · bought in {formatChips(p.stats.boughtIn)} more</span>
                     )}
                   </div>
                 </div>

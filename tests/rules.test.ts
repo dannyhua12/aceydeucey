@@ -9,18 +9,17 @@ import {
   getWagerLimits,
   ledgerFor,
   playerScore,
-  settleWithBuyIns,
+  rebuyOwed,
   settlementDelta,
   validateWager,
   postPenalty,
-  worstPostPenalty,
 } from "../src/shared/rules";
 import { DEFAULT_SETTINGS } from "../src/shared/schemas";
 import { createOrderedDeck } from "../src/shared/cards";
 import type { Rank } from "../src/shared/types";
 
 const c = (rank: Rank, suit: "S" | "H" | "D" | "C" = "S") => makeCard(rank, suit);
-const settings = { minWager: 10, maxWager: 500, matchPenalty: 2, pairPenalty: 3 };
+const settings = { minWager: 10 };
 
 describe("evaluateThirdCard", () => {
   it("wins when strictly between", () => {
@@ -88,8 +87,6 @@ describe("postPenalty", () => {
   it("charges 2× on a post and 3× on a pair post by default", () => {
     expect(postPenalty(DEFAULT_SETTINGS, false)).toBe(2);
     expect(postPenalty(DEFAULT_SETTINGS, true)).toBe(3);
-    expect(worstPostPenalty(DEFAULT_SETTINGS)).toBe(3);
-    expect(worstPostPenalty({ matchPenalty: 4, pairPenalty: 3 })).toBe(4);
   });
 });
 
@@ -103,50 +100,18 @@ describe("settlementDelta", () => {
 });
 
 describe("getWagerLimits", () => {
-  it("uses table limits when the player and pot can cover them", () => {
-    expect(getWagerLimits(5000, 2000, settings)).toEqual({ min: 10, max: 500, canPlay: true });
+  it("goes from the table minimum up to the whole pot", () => {
+    expect(getWagerLimits(2000, settings)).toEqual({ min: 10, max: 2000, canPlay: true });
+    expect(getWagerLimits(120, settings)).toEqual({ min: 10, max: 120, canPlay: true });
   });
 
-  it("caps the maximum at the pot", () => {
-    expect(getWagerLimits(5000, 120, settings).max).toBe(120);
+  it("lowers the minimum to the pot when the pot is smaller (wagering is mandatory)", () => {
+    expect(getWagerLimits(4, settings)).toEqual({ min: 4, max: 4, canPlay: true });
   });
 
-  it("caps the maximum so the double-loss penalty is affordable", () => {
-    expect(getWagerLimits(300, 2000, settings).max).toBe(150);
-    expect(getWagerLimits(301, 2000, settings).max).toBe(150);
-    expect(getWagerLimits(300, 2000, { ...settings, matchPenalty: 3 }).max).toBe(100);
-  });
-
-  it("uses the pair penalty (3× by default) when the posts are a pair", () => {
-    expect(getWagerLimits(300, 2000, settings, true).max).toBe(100);
-    expect(getWagerLimits(300, 2000, { ...settings, pairPenalty: 5 }, true).max).toBe(60);
-    expect(getWagerLimits(2, 100, settings, true).canPlay).toBe(false);
-  });
-
-  it("lowers the minimum when the cap is below the table minimum (wagering is mandatory)", () => {
-    expect(getWagerLimits(10, 2000, settings)).toEqual({ min: 5, max: 5, canPlay: true });
-    expect(getWagerLimits(5000, 4, settings)).toEqual({ min: 4, max: 4, canPlay: true });
-  });
-
-  it("reports canPlay=false when a 1-chip wager can't be covered", () => {
-    expect(getWagerLimits(1, 100, settings).canPlay).toBe(false);
-    expect(getWagerLimits(100, 0, settings).canPlay).toBe(false);
-    expect(getWagerLimits(0, 100, settings).canPlay).toBe(false);
-  });
-
-  it("never allows a wager whose worst case exceeds the balance or whose win exceeds the pot", () => {
-    for (let balance = 0; balance < 300; balance += 7) {
-      for (let pot = 0; pot < 300; pot += 11) {
-        for (const penalty of [1, 2, 3, 5]) {
-          const l = getWagerLimits(balance, pot, { minWager: 10, maxWager: 200, matchPenalty: penalty, pairPenalty: 1 });
-          if (!l.canPlay) continue;
-          expect(l.max * penalty).toBeLessThanOrEqual(balance);
-          expect(l.max).toBeLessThanOrEqual(pot);
-          expect(l.min).toBeGreaterThanOrEqual(1);
-          expect(l.min).toBeLessThanOrEqual(l.max);
-        }
-      }
-    }
+  it("reports canPlay=false only when the pot is empty", () => {
+    expect(getWagerLimits(0, settings).canPlay).toBe(false);
+    expect(getWagerLimits(1, settings)).toEqual({ min: 1, max: 1, canPlay: true });
   });
 });
 
@@ -195,33 +160,27 @@ describe("computeOdds", () => {
 describe("getWagerLimits in Skip or Pot mode", () => {
   const sop = { ...settings, mode: "skip-or-pot" as const };
   it("fixes the wager at the pot", () => {
-    expect(getWagerLimits(5000, 120, sop)).toEqual({ min: 120, max: 120, canPlay: true });
-    expect(getWagerLimits(5000, 2000, sop)).toEqual({ min: 2000, max: 2000, canPlay: true }); // above table max
-  });
-  it("is the full pot even when the player can't cover the loss", () => {
-    expect(getWagerLimits(100, 2000, sop)).toEqual({ min: 2000, max: 2000, canPlay: true });
-    expect(getWagerLimits(0, 50, sop)).toEqual({ min: 50, max: 50, canPlay: true });
-    expect(getWagerLimits(100, 0, sop).canPlay).toBe(false);
+    expect(getWagerLimits(120, sop)).toEqual({ min: 120, max: 120, canPlay: true });
+    expect(getWagerLimits(2000, sop)).toEqual({ min: 2000, max: 2000, canPlay: true });
+    expect(getWagerLimits(0, sop).canPlay).toBe(false);
   });
 });
 
 describe("ledgerFor", () => {
-  it("bought in = starting chips + buy-ins; net = chips − bought in", () => {
-    expect(ledgerFor({ balance: 1820, stats: { buyIns: 0 } }, { startingBalance: 1000 })).toEqual({ boughtIn: 1000, net: 820 });
-    expect(ledgerFor({ balance: 1450, stats: { buyIns: 1 } }, { startingBalance: 1000 })).toEqual({ boughtIn: 2000, net: -550 });
+  it("bought in = starting chips + rebuys and top-ups; net = chips − bought in", () => {
+    expect(ledgerFor({ balance: 1820, stats: { boughtIn: 0 } }, { startingBalance: 1000 })).toEqual({ boughtIn: 1000, net: 820 });
+    expect(ledgerFor({ balance: 1450, stats: { boughtIn: 700 } }, { startingBalance: 1000 })).toEqual({ boughtIn: 1700, net: -250 });
   });
 });
 
-describe("settleWithBuyIns / playerScore", () => {
-  it("adds starting stacks until the balance is positive", () => {
-    expect(settleWithBuyIns(500, 1000)).toEqual({ balance: 500, buyIns: 0 });
-    expect(settleWithBuyIns(0, 1000)).toEqual({ balance: 1000, buyIns: 1 });
-    expect(settleWithBuyIns(-100, 1000)).toEqual({ balance: 900, buyIns: 1 });
-    expect(settleWithBuyIns(-1000, 1000)).toEqual({ balance: 1000, buyIns: 2 });
-    expect(settleWithBuyIns(-2500, 1000)).toEqual({ balance: 500, buyIns: 3 });
+describe("rebuyOwed / playerScore", () => {
+  it("covers exactly what a negative balance owes", () => {
+    expect(rebuyOwed(500)).toBe(0);
+    expect(rebuyOwed(0)).toBe(0);
+    expect(rebuyOwed(-130)).toBe(130);
   });
-  it("scores chips minus every stack bought back in", () => {
-    expect(playerScore({ balance: 1500, stats: { buyIns: 0 } }, { startingBalance: 1000 })).toBe(1500);
-    expect(playerScore({ balance: 1500, stats: { buyIns: 2 } }, { startingBalance: 1000 })).toBe(-500);
+  it("scores chips minus every chip bought in after the starting stack", () => {
+    expect(playerScore({ balance: 1500, stats: { boughtIn: 0 } })).toBe(1500);
+    expect(playerScore({ balance: 1500, stats: { boughtIn: 2000 } })).toBe(-500);
   });
 });

@@ -14,19 +14,21 @@ Built with **Next.js 16 · TypeScript · Tailwind CSS 4 · Node.js · Socket.IO 
 - **Reconnects:** each player gets a secret seat token stored in `localStorage`. After a refresh, a dropped network or a phone sleep, you rejoin your seat automatically.
 - **Turn clock:** if the active player times out or disconnects, the minimum wager is placed for them. Wagering is mandatory, so the game never stalls.
 - **Practice mode:** 1–9 bots that size their bets using the odds for the spread.
-- **Live ledger:** a Ledger tab (or press **L** anywhere in a game) shows each player's total bought in (starting chips + buy-ins), current chips, and net profit/loss, sorted like a leaderboard.
+- **Live ledger:** a Ledger tab (or press **L** anywhere in a game) shows each player's total bought in (starting chips + rebuys + top-ups), current chips, and net profit/loss, sorted like a leaderboard.
 - **Two game modes:** Classic and Skip or Pot (see below), chosen by the host in the lobby.
-- **Customizable rules:** starting balance, min/max wager, ante, post (match) penalty and pair post penalty multipliers and turn timer. There is no round limit.
-- **Polished table:** dark green felt with gold accents, realistic cards (pips and face cards), deal and flip animations, a pot counter, win/lose/post banners, a hand history, a wager slider with manual input, and **Min / ½ Pot / Max** buttons. Works on desktop and mobile.
+- **Customizable rules:** starting balance, minimum wager, ante, post (match) penalty and pair post penalty multipliers and turn timer. There is no round limit.
+- **Polished table:** dark green felt with gold accents, realistic cards (pips and face cards), deal and flip animations, a pot counter, win/lose/post banners, a hand history, a wager slider with manual input, and **Min / ½ Pot / Pot** buttons. Works on desktop and mobile.
 
 ## Game modes
 
 | Mode | How a turn works |
 | --- | --- |
-| **Classic** (default) | You must wager every hand: any amount from the table minimum to maximum (subject to the limits below). No skipping. |
-| **Skip or Pot** | Each turn you choose: **Skip** (no wager, no third card, no chips move) or **Pot!** (bet exactly the whole pot, nothing less). The table min/max wager doesn't apply, and the bet is the full pot even if you can't cover the loss. **Auto buy-in:** if a loss (or an ante) takes you to zero or below, you automatically buy back in with a fresh starting stack, and what you owed comes out of it (e.g. 300 chips, lose 400 → −100 → +1000 → 900). A big loss can take several buy-ins. Nobody is knocked out in this mode. Running out of time counts as a skip. |
+| **Classic** (default) | You must wager every hand: any amount from the table minimum up to the whole pot. No skipping. |
+| **Skip or Pot** | Each turn you choose: **Skip** (no wager, no third card, no chips move) or **Pot!** (bet exactly the whole pot, nothing less). The table minimum doesn't apply. Running out of time counts as a skip. |
 
-**Scoring:** final standings rank players by **score = chips − (buy-ins × starting chips)**, so every buy-in counts against you. In Classic there are no buy-ins, so the score is simply your chips.
+**Rebuys and top-ups (both modes):** your own chips never limit your bet. If a loss or an ante takes you below zero, you automatically buy back in for exactly what you owe (e.g. 50 chips, lose 600 → −550 → rebuy 550 → 0). The game then pauses while you choose how many extra chips to top up (0 is fine). If the turn timer runs out, or after 20 seconds if you're disconnected, you top up 0. Bots are rebought but never top up. Nobody is knocked out.
+
+**Scoring:** final standings rank players by **score = chips − every chip bought in after the starting stack** (rebuys + top-ups), so buying in counts against you.
 
 ## Rules implemented
 
@@ -40,10 +42,10 @@ Built with **Next.js 16 · TypeScript · Tailwind CSS 4 · Node.js · Socket.IO 
 | Matches a post | Player loses **post penalty ×** the wager to the pot (default 2×) |
 | Pairs (over/under) | The player calls **Higher** or **Lower** before the third card. The called side wins 1×, the other side loses 1×, and a third card of the same rank hits the post, costing the **pair post penalty** (default 3×). Aces can only go higher and Kings only lower. An automatic wager uses the call with better odds. |
 | Consecutive | Still require a wager (they can only lose or hit the post) |
-| Wager limits | `max = min(table max, pot, floor(balance ÷ penalty))`, using the pair penalty when the posts are a pair. You can never win more than the pot or lose more than you have. If that cap falls below the table minimum, the minimum is lowered (wagering is mandatory). |
-| Ante | Every active player antes at the start of each round. If the pot is emptied, everyone antes again. |
-| Bust | A player who can't cover a 1-chip wager with the larger of the two penalties is out. |
-| Game end | No round limit: play continues until the host ends the game or only one player has chips left |
+| Wager limits | `max = pot`, whatever your balance. You can never win more than the pot. If the pot is below the table minimum, the minimum is lowered to the pot (wagering is mandatory). |
+| Ante | Every active player antes in full at the start of each round (rebuying if it takes them negative). If the pot is emptied, everyone antes again. |
+| Going negative | Automatic rebuy for what you owe, then an optional top-up (see above). Nobody busts. |
+| Game end | No round limit: play continues until the host ends the game or fewer than two players remain at the table |
 
 ## Project structure
 
@@ -155,7 +157,7 @@ npm test
 - **Rules:** between / outside / post evaluation, Ace-low, pair over/under calls, consecutive cards can never win, payouts, penalty multipliers.
 - **Wager validation:** pot cap, double-loss cap, lowered minimum, rejection of fractional, negative, NaN, string and out-of-range wagers. A sweep checks that no allowed wager can ever exceed the pot or the balance.
 - **Deck:** 52 unique cards, draws always come from the full deck (with replacement), rank distribution is uniform.
-- **Skip or Pot mode:** the bet is always the full pot (min/max ignored), automatic buy-ins after losses and antes (including multiple buy-ins and landing exactly on zero), buy-ins lowering the final score, skips move no chips and deal no card, timeouts skip, skipping is rejected in Classic, and full bot games conserve chips.
+- **Skip or Pot mode:** the bet is always the full pot (min/max ignored), rebuys for exactly what's owed after losses and antes (none when landing exactly on zero), top-ups pausing the game and defaulting to 0 on timeout, bought-in chips lowering the final score, skips move no chips and deal no card, timeouts skip, skipping is rejected in Classic, and full bot games conserve chips.
 - **Engine:** antes, turn rotation, round limits, pot refill, leaving mid-turn, host transfer, fixed infinite-deck odds, repeated cards, and randomized full-game simulations (2–10 bot players) asserting chips are conserved on every hand.
 - **Rooms:** codes, join/reconnect with tokens, practice privacy, bot turns, turn-timer auto-wager, disconnect grace period, pause when nobody's connected, and idle room cleanup.
 

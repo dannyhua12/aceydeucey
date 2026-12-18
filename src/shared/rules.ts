@@ -49,11 +49,6 @@ export function postPenalty(settings: Pick<GameSettings, "matchPenalty" | "pairP
   return Math.max(1, pair ? settings.pairPenalty : settings.matchPenalty);
 }
 
-/** The largest post penalty in play — used to decide whether a player can still cover any wager. */
-export function worstPostPenalty(settings: Pick<GameSettings, "matchPenalty" | "pairPenalty">): number {
-  return Math.max(postPenalty(settings, false), postPenalty(settings, true));
-}
-
 /** Balance change for the wagering player given an outcome. */
 export function settlementDelta(outcome: Outcome, wager: number, matchPenalty: number): number {
   switch (outcome) {
@@ -67,31 +62,16 @@ export function settlementDelta(outcome: Outcome, wager: number, matchPenalty: n
 }
 
 /**
- * Legal wager range for a player.
- * - can't wager more than the table maximum
- * - can't wager more than the pot (a win is paid from the pot)
- * - can't wager more than they could pay if the card matches (balance / penalty;
- *   the pair penalty when the posts are a pair)
- * The table minimum is lowered when the cap is below it, because a wager is mandatory.
- *
- * Skip-or-Pot mode: a wager is always the whole pot (table min/max don't apply),
- * even if the player can't cover the loss — a shortfall triggers an automatic
- * buy-in (see settleWithBuyIns).
+ * Legal wager range for a turn. The maximum is always the whole pot: a player's
+ * own chips never limit the bet, because a loss that takes them negative is
+ * covered by an automatic rebuy.
+ * - Classic: from the table minimum (lowered to the pot when the pot is smaller) up to the pot.
+ * - Skip or Pot: exactly the pot.
  */
-export function getWagerLimits(
-  balance: number,
-  pot: number,
-  settings: Pick<GameSettings, "minWager" | "maxWager" | "matchPenalty" | "pairPenalty"> & { mode?: GameMode },
-  pair = false,
-): WagerLimits {
-  const penalty = postPenalty(settings, pair);
-  const affordable = Math.floor(Math.max(0, balance) / penalty);
-  if (settings.mode === "skip-or-pot") {
-    return pot < 1 ? { min: 0, max: 0, canPlay: false } : { min: pot, max: pot, canPlay: true };
-  }
-  const max = Math.min(settings.maxWager, Math.max(0, pot), affordable);
-  if (max < 1) return { min: 0, max: 0, canPlay: false };
-  return { min: Math.max(1, Math.min(settings.minWager, max)), max, canPlay: true };
+export function getWagerLimits(pot: number, settings: Pick<GameSettings, "minWager"> & { mode?: GameMode }): WagerLimits {
+  if (pot < 1) return { min: 0, max: 0, canPlay: false };
+  if (settings.mode === "skip-or-pot") return { min: pot, max: pot, canPlay: true };
+  return { min: Math.max(1, Math.min(settings.minWager, pot)), max: pot, canPlay: true };
 }
 
 export type WagerValidation = { ok: true; amount: number } | { ok: false; error: string };
@@ -107,37 +87,25 @@ export function validateWager(amount: unknown, limits: WagerLimits): WagerValida
   return { ok: true, amount };
 }
 
-/**
- * Skip-or-Pot buy-ins: while a balance is at zero or below, add a fresh
- * starting stack. Returns the new balance and how many buy-ins it took.
- */
-export function settleWithBuyIns(balance: number, startingBalance: number): { balance: number; buyIns: number } {
-  let buyIns = 0;
-  const stack = Math.max(1, startingBalance);
-  while (balance <= 0) {
-    balance += stack;
-    buyIns++;
-  }
-  return { balance, buyIns };
+/** Chips needed to bring a negative balance back to zero (0 if the balance isn't negative). */
+export function rebuyOwed(balance: number): number {
+  return balance < 0 ? -balance : 0;
 }
 
-/** Final score: chips held minus every starting stack bought back in. */
-export function playerScore(
-  player: { balance: number; stats: { buyIns: number } },
-  settings: Pick<GameSettings, "startingBalance">,
-): number {
-  return player.balance - player.stats.buyIns * settings.startingBalance;
+/** Final score: chips held minus every chip bought in after the starting stack. */
+export function playerScore(player: { balance: number; stats: { boughtIn: number } }): number {
+  return player.balance - player.stats.boughtIn;
 }
 
 /**
- * A player's ledger line: total chips bought in (starting stack + buy-ins)
+ * A player's ledger line: total chips bought in (starting stack + rebuys + top-ups)
  * and net profit/loss against that.
  */
 export function ledgerFor(
-  player: { balance: number; stats: { buyIns: number } },
+  player: { balance: number; stats: { boughtIn: number } },
   settings: Pick<GameSettings, "startingBalance">,
 ): { boughtIn: number; net: number } {
-  const boughtIn = settings.startingBalance * (1 + player.stats.buyIns);
+  const boughtIn = settings.startingBalance + player.stats.boughtIn;
   return { boughtIn, net: player.balance - boughtIn };
 }
 

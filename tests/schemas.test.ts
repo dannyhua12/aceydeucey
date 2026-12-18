@@ -14,7 +14,6 @@ describe("settingsSchema", () => {
   });
 
   it.each([
-    [{ minWager: 600, maxWager: 500 }, /Minimum wager cannot exceed maximum/],
     [{ ante: 5000 }, /Ante cannot exceed/],
     [{ ante: 0 }, /./],
     [{ matchPenalty: 0 }, /./],

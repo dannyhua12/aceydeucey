@@ -11,16 +11,14 @@ function ResultBanner({
   delta,
   wager,
   name,
-  buyIns,
-  stack,
+  rebuy,
   call,
 }: {
   outcome: TurnResult;
   delta: number;
   wager: number;
   name: string;
-  buyIns: number;
-  stack: number;
+  rebuy: number;
   call: PairCall | null;
 }) {
   if (outcome === "pass") {
@@ -51,17 +49,15 @@ function ResultBanner({
       <div className="mt-0.5 text-sm text-white/80">
         {name} wagered {wager.toLocaleString()} · <span className={`font-semibold ${config.tone}`}>{signed(delta)}</span>
       </div>
-      {buyIns > 0 && (
-        <div className="mt-1 text-xs font-semibold text-amber-200">
-          Bought back in{buyIns > 1 ? ` ×${buyIns}` : ""} (+{(buyIns * stack).toLocaleString()} chips)
-        </div>
+      {rebuy > 0 && (
+        <div className="mt-1 text-xs font-semibold text-amber-200">Bought back in for {rebuy.toLocaleString()} chips</div>
       )}
     </div>
   );
 }
 
 export function TableCenter({ state, meId }: { state: PublicRoomState; meId: string | null }) {
-  const { turn, pot, round, settings } = state;
+  const { turn, pot, round } = state;
   const player = turn ? state.players.find((p) => p.id === turn.playerId) : null;
   const isMe = turn?.playerId === meId;
   const spread = turn ? spreadOf(turn.cards[0], turn.cards[1]) : null;
@@ -121,8 +117,7 @@ export function TableCenter({ state, meId }: { state: PublicRoomState; meId: str
                 delta={turn.delta}
                 wager={turn.wager}
                 name={isMe ? "You" : player.name}
-                buyIns={turn.buyIns}
-                stack={settings.startingBalance}
+                rebuy={turn.rebuy}
                 call={turn.call}
               />
             )}

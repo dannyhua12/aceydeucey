@@ -73,6 +73,96 @@ export function TurnTimer({ seconds, total }: { seconds: number; total: number }
   );
 }
 
+/** Shown after an automatic rebuy: the player chooses how many extra chips to buy (0 is fine). */
+function TopUpPanel({
+  state,
+  owed,
+  clockOffset,
+}: {
+  state: PublicRoomState;
+  owed: number;
+  clockOffset: number;
+}) {
+  const stack = state.settings.startingBalance;
+  const [text, setText] = useState(String(stack));
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const seconds = useCountdown(state.topUpDeadline, clockOffset);
+  const parsed = Number(text);
+  const valid = text !== "" && Number.isInteger(parsed) && parsed >= 0;
+
+  const send = async (amount: number) => {
+    setBusy(true);
+    const res = await request("game:topUp", { amount });
+    setBusy(false);
+    if (!res.ok) setError(res.error);
+  };
+
+  return (
+    <div className="panel animate-fade-up rounded-2xl p-4 ring-1 ring-amber-400/40">
+      <div className="mb-3 flex items-center justify-between gap-3">
+        <div>
+          <div className="font-display text-lg text-amber-200">You bought back in</div>
+          <div className="text-xs text-white/55">
+            {formatChips(owed)} chips covered what you owed, so you&apos;re at 0. Top up with more chips? Everything bought in
+            counts against your score.
+          </div>
+        </div>
+        {seconds !== null && <TurnTimer seconds={seconds} total={state.settings.turnTimeSec || 20} />}
+      </div>
+
+      <div className="flex items-center gap-2">
+        <input
+          type="number"
+          inputMode="numeric"
+          min={0}
+          className="w-28 rounded-xl bg-black/40 px-3 py-2 text-right text-lg font-semibold text-gold-100 tabular-nums ring-1 ring-gold-400/30 outline-none focus:ring-2 focus:ring-gold-300"
+          value={text}
+          onChange={(e) => {
+            setText(e.target.value);
+            setError(null);
+          }}
+          onKeyDown={(e) => e.key === "Enter" && valid && void send(parsed)}
+          aria-label="Top-up amount (chips)"
+        />
+        {[stack / 2, stack, stack * 2].map((v) => Math.max(1, Math.floor(v))).map((v) => (
+          <button
+            key={v}
+            type="button"
+            onClick={() => setText(String(v))}
+            className={`flex-1 rounded-xl px-2 py-2 text-sm font-semibold tabular-nums ring-1 transition ${
+              parsed === v ? "bg-gold-400/20 text-gold-100 ring-gold-300/70" : "bg-white/5 text-white/80 ring-white/10 hover:bg-white/10"
+            }`}
+          >
+            {formatChips(v)}
+          </button>
+        ))}
+      </div>
+
+      {error && <p className="mt-2 text-sm text-red-300">{error}</p>}
+
+      <div className="mt-3 grid grid-cols-[1fr_1.6fr] gap-2">
+        <button
+          type="button"
+          onClick={() => void send(0)}
+          disabled={busy}
+          className="rounded-xl bg-white/5 py-3 text-sm font-bold tracking-wide text-white/85 uppercase ring-1 ring-white/15 transition hover:bg-white/10 disabled:opacity-50"
+        >
+          No top-up
+        </button>
+        <button
+          type="button"
+          onClick={() => void send(parsed)}
+          disabled={busy || !valid}
+          className="btn-gold rounded-xl py-3 text-sm font-bold tracking-wide uppercase"
+        >
+          {busy ? "Buying…" : `Top up ${valid ? formatChips(parsed) : "—"}`}
+        </button>
+      </div>
+    </div>
+  );
+}
+
 export function WagerPanel({
   state,
   meId,
@@ -105,6 +195,22 @@ export function WagerPanel({
 
   const active = turn ? state.players.find((p) => p.id === turn.playerId) : null;
   const skipOrPot = state.settings.mode === "skip-or-pot";
+
+  const myTopUp = state.topUps.find((t) => t.playerId === meId);
+  if (state.phase === "playing" && myTopUp) {
+    return <TopUpPanel key={`${myTopUp.playerId}:${myTopUp.owed}`} state={state} owed={myTopUp.owed} clockOffset={clockOffset} />;
+  }
+  if (state.phase === "playing" && state.topUps.length > 0) {
+    const names = state.topUps.map((t) => state.players.find((p) => p.id === t.playerId)?.name ?? "a player");
+    return (
+      <div className="panel flex min-h-[92px] items-center justify-between gap-3 rounded-2xl px-4 py-3">
+        <div className="text-sm text-white/70">
+          <span className="font-semibold text-amber-200">{names.join(", ")}</span> bought back in — waiting for them to choose a
+          top-up…
+        </div>
+      </div>
+    );
+  }
 
   if (!turn || !myTurn) {
     return (
@@ -176,7 +282,7 @@ export function WagerPanel({
     const potBet = limits.max;
     const myBalance = state.players.find((p) => p.id === meId)?.balance ?? 0;
     const worstLoss = potBet * penalty;
-    const mayBuyIn = worstLoss >= myBalance;
+    const mayBuyIn = worstLoss > myBalance;
     const act = async (kind: "skip" | "pot") => {
       setBusy(true);
       const res =
@@ -203,8 +309,8 @@ export function WagerPanel({
         {mayBuyIn && (
           <p className="mt-3 rounded-lg bg-amber-400/10 px-3 py-2 text-xs leading-snug text-amber-200 ring-1 ring-amber-400/30">
             Heads up: you have {formatChips(myBalance)} chips. If you bet the pot and lose (up to {formatChips(worstLoss)} on a
-            post), you&apos;ll automatically buy back in for {formatChips(state.settings.startingBalance)} chips — and buy-ins
-            count against your final score.
+            post), you&apos;ll automatically buy back in for what you owe and can then top up — and everything bought in counts
+            against your final score.
           </p>
         )}
 
@@ -281,7 +387,7 @@ export function WagerPanel({
         {[
           { label: "Min", value: limits.min },
           { label: "½ Pot", value: halfPot },
-          { label: "Max", value: limits.max },
+          { label: "Pot", value: limits.max },
         ].map((b) => (
           <button
             key={b.label}

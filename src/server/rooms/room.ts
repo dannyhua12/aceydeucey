@@ -126,9 +126,20 @@ export class Room {
   private syncTimers(): void {
     const e = this.engine;
     const turn = e.turn;
+    if (e.phase === "playing" && !turn && e.pendingTopUps.length > 0 && this.hasConnectedHumans()) {
+      // Between turns (e.g. after the antes) waiting on top-ups.
+      this.syncTopUpTimer();
+      return;
+    }
     if (e.phase !== "playing" || !turn || !this.hasConnectedHumans()) {
       this.clearTimer();
       if (turn) turn.deadline = null;
+      e.topUpDeadline = null;
+      return;
+    }
+
+    if (e.pendingTopUps.length > 0) {
+      this.syncTopUpTimer();
       return;
     }
 
@@ -175,5 +186,34 @@ export class Room {
       return;
     }
     this.schedule(key, deadline - now, () => e.autoWager());
+  }
+
+  /**
+   * Waiting on rebought players to choose a top-up. Uses the turn timer (if
+   * any) and a shorter grace period for disconnected players; on timeout,
+   * everyone still choosing tops up 0.
+   */
+  private syncTopUpTimer(): void {
+    const e = this.engine;
+    const pending = e.pendingTopUps.map((t) => e.getPlayer(t.playerId));
+    const anyOffline = pending.some((p) => !p || !p.connected);
+    const key = `topup:${e.pendingTopUps.map((t) => t.playerId).join(",")}:${anyOffline ? "off" : "on"}`;
+    if (this.timerKey === key) return;
+
+    const now = this.now();
+    let deadline: number | null = e.settings.turnTimeSec > 0 ? now + e.settings.turnTimeSec * 1000 : null;
+    if (anyOffline) {
+      const grace = now + TIMING.disconnectGraceMs;
+      deadline = deadline === null ? grace : Math.min(deadline, grace);
+    }
+    // Don't restart a running clock when someone else finishes choosing.
+    if (e.topUpDeadline !== null && deadline !== null) deadline = Math.min(e.topUpDeadline, deadline);
+    e.topUpDeadline = deadline;
+    if (deadline === null) {
+      this.clearTimer();
+      this.timerKey = key;
+      return;
+    }
+    this.schedule(key, deadline - now, () => e.autoTopUps());
   }
 }

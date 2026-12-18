@@ -88,6 +88,25 @@ describe("RoomManager", () => {
     expect(room.engine.history.length).toBe(historyLength);
   });
 
+  it("holds the game for a rebought player's top-up, then defaults to 0 when the timer runs out", () => {
+    const rm = new RoomManager();
+    const settings = { ...DEFAULT_SETTINGS, ante: 100, startingBalance: 150, turnTimeSec: 30 };
+    const { room, player } = rm.create("Solo", "practice", settings, 2);
+    const e = room.engine;
+    expect(e.turn?.playerId).toBe(player.id);
+    player.balance = -50; // as if a loss just took them negative
+    e.placeWager(player.id, e.turn!.limits.min);
+    room.commit();
+    expect(e.pendingTopUps.map((t) => t.playerId)).toEqual([player.id]);
+    expect(e.topUpDeadline).not.toBeNull();
+    vi.advanceTimersByTime(TIMING.revealMs + 10);
+    expect(e.turn?.playerId).toBe(player.id); // still on the reveal, waiting
+    vi.advanceTimersByTime(30_000);
+    expect(e.pendingTopUps).toEqual([]);
+    expect(e.topUpDeadline).toBeNull();
+    expect(e.turn?.playerId).not.toBe(player.id);
+  });
+
   it("sweeps rooms that have been idle with no humans connected", () => {
     const rm = new RoomManager();
     const { room, player } = rm.create("A", "multiplayer");

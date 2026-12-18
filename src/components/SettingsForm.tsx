@@ -8,8 +8,7 @@ type NumericKey = Exclude<keyof GameSettings, "mode">;
 const NUMBER_FIELDS: { key: NumericKey; label: string; hint: string; classicOnly?: boolean }[] = [
   { key: "startingBalance", label: "Starting chips", hint: "Each player's opening stack" },
   { key: "ante", label: "Ante per round", hint: "Paid into the pot each round" },
-  { key: "minWager", label: "Minimum wager", hint: "Lowered automatically if a player can't cover it", classicOnly: true },
-  { key: "maxWager", label: "Maximum wager", hint: "Also capped by the pot and the post penalty", classicOnly: true },
+  { key: "minWager", label: "Minimum wager", hint: "Lowered to the pot when the pot is smaller · max is always the pot", classicOnly: true },
   { key: "matchPenalty", label: "Post penalty ×", hint: "Multiplier lost when the card matches a post" },
   { key: "pairPenalty", label: "Pair post penalty ×", hint: "Multiplier lost when the posts are a pair and the card matches" },
   { key: "turnTimeSec", label: "Turn timer (sec)", hint: "0 = off · min wager (Classic) or a skip (Skip or Pot) on timeout" },
@@ -19,12 +18,12 @@ export const GAME_MODES: { id: GameMode; name: string; blurb: string }[] = [
   {
     id: "classic",
     name: "Classic",
-    blurb: "Wager every hand — any amount between the table minimum and maximum. No skipping.",
+    blurb: "Wager every hand — anything from the table minimum up to the whole pot. No skipping.",
   },
   {
     id: "skip-or-pot",
     name: "Skip or Pot",
-    blurb: "Each turn, either skip (no chips move) or bet the entire pot — nothing less. Can't cover a loss? You auto buy back in (it counts against you).",
+    blurb: "Each turn, either skip (no chips move) or bet the entire pot — nothing less.",
   },
 ];
 

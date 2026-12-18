@@ -5,7 +5,6 @@ export const DEFAULT_SETTINGS: GameSettings = {
   mode: "classic",
   startingBalance: 1000,
   minWager: 10,
-  maxWager: 500,
   ante: 10,
   matchPenalty: 2,
   pairPenalty: 3,
@@ -31,16 +30,11 @@ export const settingsSchema = z
     mode: gameModeSchema.default("classic"),
     startingBalance: int(10, LIMITS.maxBalance),
     minWager: int(1, LIMITS.maxBalance),
-    maxWager: int(1, LIMITS.maxBalance),
     ante: int(1, LIMITS.maxBalance),
     matchPenalty: int(1, LIMITS.maxPenalty),
     // Defaults to 3× so clients that don't send it (e.g. an old open tab) still work.
     pairPenalty: int(1, LIMITS.maxPenalty).default(3),
     turnTimeSec: z.union([z.literal(0), int(10, LIMITS.maxTurnTime)]),
-  })
-  .refine((s) => s.minWager <= s.maxWager, {
-    message: "Minimum wager cannot exceed maximum wager.",
-    path: ["minWager"],
   })
   .refine((s) => s.ante <= s.startingBalance, {
     message: "Ante cannot exceed the starting balance.",
@@ -87,6 +81,10 @@ export const wagerSchema = z.object({
   /** Required when the posts are a pair (over/under). */
   call: z.enum(["higher", "lower"]).optional(),
   turnId: z.number().int().optional(),
+});
+
+export const topUpSchema = z.object({
+  amount: z.number().int("Top-up must be a whole number.").min(0).max(LIMITS.maxBalance),
 });
 
 export const passSchema = z.object({ turnId: z.number().int().optional() });

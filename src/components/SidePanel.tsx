@@ -28,7 +28,7 @@ function History({ state, meId }: { state: PublicRoomState; meId: string | null 
             </div>
             <div className="text-[11px] text-white/45">
               R{h.round} · {h.outcome === "pass" ? "skipped" : `bet ${h.wager.toLocaleString()}${h.call ? ` ${h.call === "higher" ? "▲" : "▼"}` : ""}`} · pot {h.potAfter.toLocaleString()}
-              {h.buyIns > 0 && <span className="text-amber-300"> · bought in{h.buyIns > 1 ? ` ×${h.buyIns}` : ""}</span>}
+              {h.rebuy > 0 && <span className="text-amber-300"> · rebought {h.rebuy.toLocaleString()}</span>}
             </div>
           </div>
           <div className="flex flex-col items-end gap-0.5">
@@ -53,7 +53,7 @@ export function Ledger({ state, meId }: { state: PublicRoomState; meId: string |
   const rows = state.players
     .map((p) => ({ player: p, ...ledgerFor(p, state.settings) }))
     .sort((a, b) => b.net - a.net);
-  const anyBuyIns = rows.some((r) => r.player.stats.buyIns > 0);
+  const anyBuyIns = rows.some((r) => r.player.stats.boughtIn > 0);
 
   return (
     <div>
@@ -84,10 +84,8 @@ export function Ledger({ state, meId }: { state: PublicRoomState; meId: string |
                 </td>
                 <td className="py-2 text-right tabular-nums">
                   <div className="text-white/80">{formatChips(boughtIn)}</div>
-                  {p.stats.buyIns > 0 && (
-                    <div className="text-[10px] text-amber-300">
-                      +{p.stats.buyIns} buy-in{p.stats.buyIns > 1 ? "s" : ""}
-                    </div>
+                  {p.stats.boughtIn > 0 && (
+                    <div className="text-[10px] text-amber-300">+{formatChips(p.stats.boughtIn)} rebought</div>
                   )}
                 </td>
                 <td className="py-2 text-right text-gold-100 tabular-nums">{formatChips(p.balance)}</td>
@@ -104,7 +102,7 @@ export function Ledger({ state, meId }: { state: PublicRoomState; meId: string |
         </table>
       </div>
       <p className="mt-3 text-[11px] leading-relaxed text-white/45">
-        <span className="text-white/60">Bought in</span> = starting chips{anyBuyIns ? " + every buy-in" : ""}.{" "}
+        <span className="text-white/60">Bought in</span> = starting chips{anyBuyIns ? " + every rebuy and top-up" : ""}.{" "}
         <span className="text-white/60">Net</span> = chips − bought in. The {formatChips(state.pot)} chips in the pot
         aren&apos;t anyone&apos;s yet, so nets don&apos;t add up to zero until it&apos;s won.
       </p>

@@ -18,7 +18,7 @@ const HERO_CARDS = [makeCard(4, "H"), makeCard(9, "S"), makeCard(12, "D")];
 function Rules() {
   const items = [
     ["Two posts", "Two cards are dealt face up. Ace is always low (1), Jack 11, Queen 12, King 13."],
-    ["Wager", "You must bet every turn — no passing. Bets are capped by the pot and what you could lose on a post."],
+    ["Wager", "You must bet every turn — up to the whole pot. Go negative and you automatically buy back in for what you owe, then choose how much to top up."],
     ["In between", "Third card strictly between the posts? You win your wager from the pot."],
     ["Outside", "Lower or higher than both posts — your wager goes into the pot."],
     ["Hit the post", "Matches either post's rank — you pay 2× your wager into the pot (3× if the posts are a pair). Adjustable per table."],

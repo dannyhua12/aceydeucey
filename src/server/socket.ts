@@ -8,6 +8,7 @@ import {
   passSchema,
   removePlayerSchema,
   settingsSchema,
+  topUpSchema,
   wagerSchema,
 } from "../shared/schemas";
 import type { Ack, ClientToServerEvents, ServerToClientEvents, SessionInfo } from "../shared/types";
@@ -231,6 +232,15 @@ export function registerSocketHandlers(io: IOServer): RoomManager {
           throw new GameError("That turn has already ended.");
         }
         room.mutate((e) => e.pass(playerId));
+      }),
+    );
+
+    socket.on(
+      "game:topUp",
+      handle((payload: unknown) => {
+        const { room, playerId } = currentRoom(socket);
+        const { amount } = topUpSchema.parse(payload);
+        room.mutate((e) => e.topUp(playerId, amount));
       }),
     );
 

@@ -18,8 +18,10 @@ export interface Card {
 /**
  * classic:     must wager every hand, any amount from the table min to max.
  * skip-or-pot: each turn, either skip (no wager) or bet exactly the whole pot.
- *              A loss that takes a player to zero or below triggers an automatic
- *              buy-in of a fresh starting stack, which counts against their score.
+ *
+ * In both modes a player whose balance goes negative automatically buys back
+ * in for exactly what they owe, then chooses how much more to top up. Every
+ * chip bought in counts against their score.
  */
 export type GameMode = "classic" | "skip-or-pot";
 
@@ -27,7 +29,6 @@ export interface GameSettings {
   mode: GameMode;
   startingBalance: number;
   minWager: number;
-  maxWager: number;
   ante: number;
   /** How many times the wager is lost when the third card matches a post. */
   matchPenalty: number;
@@ -52,8 +53,10 @@ export interface PlayerStats {
   losses: number;
   matches: number;
   passes: number;
-  /** Automatic buy-ins (Skip or Pot mode) — each one is a fresh starting stack. */
+  /** Automatic rebuys triggered by going negative. */
   buyIns: number;
+  /** Chips bought in after the starting stack (rebuys + top-ups). */
+  boughtIn: number;
   /** Net chips won/lost from wagers (excludes antes). */
   net: number;
   antes: number;
@@ -75,7 +78,7 @@ export interface PublicPlayer {
 export interface WagerLimits {
   min: number;
   max: number;
-  /** False if the player cannot cover even a 1-chip wager with the penalty. */
+  /** False when the pot is empty. */
   canPlay: boolean;
 }
 
@@ -107,8 +110,8 @@ export interface TurnState {
   deadline: number | null;
   /** True when the wager was placed automatically (timeout / disconnect). */
   auto: boolean;
-  /** Automatic buy-ins triggered by this turn's loss (Skip or Pot mode). */
-  buyIns: number;
+  /** Chips automatically rebought to cover this turn's loss (0 if none). */
+  rebuy: number;
 }
 
 export interface HistoryEntry {
@@ -125,7 +128,13 @@ export interface HistoryEntry {
   delta: number;
   potAfter: number;
   auto: boolean;
-  buyIns: number;
+  rebuy: number;
+}
+
+/** A player who went negative, was rebought for `owed`, and must now choose a top-up. */
+export interface PendingTopUp {
+  playerId: string;
+  owed: number;
 }
 
 export interface GameEvent {
@@ -151,6 +160,10 @@ export interface PublicRoomState {
   events: GameEvent[];
   /** Player ids ranked by final balance; populated once finished. */
   standings: string[];
+  /** Players the game is waiting on to choose a top-up. */
+  topUps: PendingTopUp[];
+  /** Epoch ms when pending top-ups default to 0; null = no limit. */
+  topUpDeadline: number | null;
   serverTime: number;
 }
 
@@ -181,6 +194,7 @@ export interface ClientToServerEvents {
   "game:start": (ack: (res: Ack) => void) => void;
   "game:wager": (payload: unknown, ack: (res: Ack) => void) => void;
   "game:pass": (payload: unknown, ack: (res: Ack) => void) => void;
+  "game:topUp": (payload: unknown, ack: (res: Ack) => void) => void;
   "game:end": (ack: (res: Ack) => void) => void;
   "game:reset": (ack: (res: Ack) => void) => void;
 }
