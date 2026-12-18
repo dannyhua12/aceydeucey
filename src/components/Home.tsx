@@ -21,7 +21,7 @@ function Rules() {
     ["Wager", "You must bet every turn — no passing. Bets are capped by the pot and what you could lose on a post."],
     ["In between", "Third card strictly between the posts? You win your wager from the pot."],
     ["Outside", "Lower or higher than both posts — your wager goes into the pot."],
-    ["Hit the post", "Matches either post's rank — you pay the penalty (2× by default) into the pot."],
+    ["Hit the post", "Matches either post's rank — you pay 2× your wager into the pot (3× if the posts are a pair). Adjustable per table."],
   ];
   return (
     <section className="mx-auto mt-14 max-w-5xl px-4 pb-16">

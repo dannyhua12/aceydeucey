@@ -8,6 +8,7 @@ export const DEFAULT_SETTINGS: GameSettings = {
   maxWager: 500,
   ante: 10,
   matchPenalty: 2,
+  pairPenalty: 3,
   turnTimeSec: 45,
 };
 
@@ -33,6 +34,8 @@ export const settingsSchema = z
     maxWager: int(1, LIMITS.maxBalance),
     ante: int(1, LIMITS.maxBalance),
     matchPenalty: int(1, LIMITS.maxPenalty),
+    // Defaults to 3× so clients that don't send it (e.g. an old open tab) still work.
+    pairPenalty: int(1, LIMITS.maxPenalty).default(3),
     turnTimeSec: z.union([z.literal(0), int(10, LIMITS.maxTurnTime)]),
   })
   .refine((s) => s.minWager <= s.maxWager, {

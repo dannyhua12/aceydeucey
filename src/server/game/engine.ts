@@ -7,6 +7,8 @@ import {
   computeOdds,
   evaluateThirdCard,
   getWagerLimits,
+  postPenalty,
+  worstPostPenalty,
   settlementDelta,
   validateWager,
 } from "../../shared/rules";
@@ -270,7 +272,7 @@ export class GameEngine {
     // Skip or Pot: losses are covered by automatic buy-ins, so nobody busts.
     if (this.settings.mode === "skip-or-pot") return;
     for (const p of this.activePlayers) {
-      if (Math.floor(p.balance / Math.max(1, this.settings.matchPenalty)) < 1) {
+      if (Math.floor(p.balance / worstPostPenalty(this.settings)) < 1) {
         p.status = "busted";
         this.log(`${p.name} is out of chips.`);
       }
@@ -307,23 +309,24 @@ export class GameEngine {
           continue;
         }
       }
-      const limits = getWagerLimits(player.balance, this.pot, this.settings);
-      if (!limits.canPlay) {
+      if (this.settings.mode !== "skip-or-pot" && Math.floor(player.balance / worstPostPenalty(this.settings)) < 1) {
         // Can only happen if the balance can't cover the penalty.
         player.status = "busted";
         this.log(`${player.name} is out of chips.`);
         this.turnIndex++;
         continue;
       }
-      this.dealTurn(player, limits);
+      this.dealTurn(player);
       return;
     }
     this.endRound();
   }
 
-  private dealTurn(player: PlayerState, limits: TurnState["limits"]): void {
+  private dealTurn(player: PlayerState): void {
     const first = this.deck.draw();
     const second = this.deck.draw();
+    // Limits depend on the cards: a pair carries the bigger post penalty.
+    const limits = getWagerLimits(player.balance, this.pot, this.settings, isPair(first, second));
     const pairOdds = isPair(first, second)
       ? {
           higher: computeOdds(first, second, this.deck.cards, "higher"),
@@ -362,7 +365,8 @@ export class GameEngine {
     if (!player) throw new GameError("Unknown player.");
 
     // Re-derive the limits in case anything changed since the deal.
-    const limits = getWagerLimits(player.balance, this.pot, this.settings);
+    const pair = turn.pairOdds !== null;
+    const limits = getWagerLimits(player.balance, this.pot, this.settings, pair);
     const check = validateWager(amount, limits);
     if (!check.ok) throw new GameError(check.error);
     const wager = check.amount;
@@ -370,7 +374,7 @@ export class GameEngine {
     const pairCall = turn.pairOdds ? (call ?? bestPairCall(turn.cards[0].rank)) : null;
     const third = this.deck.draw();
     const outcome = evaluateThirdCard(turn.cards[0], turn.cards[1], third, pairCall);
-    const delta = settlementDelta(outcome, wager, this.settings.matchPenalty);
+    const delta = settlementDelta(outcome, wager, postPenalty(this.settings, pair));
 
     player.balance += delta;
     this.pot -= delta;
@@ -460,7 +464,7 @@ export class GameEngine {
       this.pass(player.id, true);
       return null;
     }
-    const limits = getWagerLimits(player.balance, this.pot, this.settings);
+    const limits = getWagerLimits(player.balance, this.pot, this.settings, this.turn.pairOdds !== null);
     this.log(`${player.name} ran out of time — minimum wager placed.`);
     return this.placeWager(player.id, limits.min, null, true);
   }

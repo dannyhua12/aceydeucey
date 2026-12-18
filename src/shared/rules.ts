@@ -20,7 +20,7 @@ export function isPair(a: Card, b: Card): boolean {
 /**
  * Classify the third card.
  * - strictly between the two posts → win
- * - same rank as either post → match (double / penalty loss)
+ * - same rank as either post → match (penalty loss: matchPenalty×, or pairPenalty× on a pair)
  * - otherwise → lose
  * Consecutive posts have no winning cards; they can only lose or match.
  *
@@ -44,6 +44,16 @@ export function bestPairCall(rank: Rank): PairCall {
   return rank <= 7 ? "higher" : "lower";
 }
 
+/** How many times the wager is lost when the third card hits a post (pairs use the pair penalty). */
+export function postPenalty(settings: Pick<GameSettings, "matchPenalty" | "pairPenalty">, pair: boolean): number {
+  return Math.max(1, pair ? settings.pairPenalty : settings.matchPenalty);
+}
+
+/** The largest post penalty in play — used to decide whether a player can still cover any wager. */
+export function worstPostPenalty(settings: Pick<GameSettings, "matchPenalty" | "pairPenalty">): number {
+  return Math.max(postPenalty(settings, false), postPenalty(settings, true));
+}
+
 /** Balance change for the wagering player given an outcome. */
 export function settlementDelta(outcome: Outcome, wager: number, matchPenalty: number): number {
   switch (outcome) {
@@ -60,7 +70,8 @@ export function settlementDelta(outcome: Outcome, wager: number, matchPenalty: n
  * Legal wager range for a player.
  * - can't wager more than the table maximum
  * - can't wager more than the pot (a win is paid from the pot)
- * - can't wager more than they could pay if the card matches (balance / penalty)
+ * - can't wager more than they could pay if the card matches (balance / penalty;
+ *   the pair penalty when the posts are a pair)
  * The table minimum is lowered when the cap is below it, because a wager is mandatory.
  *
  * Skip-or-Pot mode: a wager is always the whole pot (table min/max don't apply),
@@ -70,9 +81,10 @@ export function settlementDelta(outcome: Outcome, wager: number, matchPenalty: n
 export function getWagerLimits(
   balance: number,
   pot: number,
-  settings: Pick<GameSettings, "minWager" | "maxWager" | "matchPenalty"> & { mode?: GameMode },
+  settings: Pick<GameSettings, "minWager" | "maxWager" | "matchPenalty" | "pairPenalty"> & { mode?: GameMode },
+  pair = false,
 ): WagerLimits {
-  const penalty = Math.max(1, settings.matchPenalty);
+  const penalty = postPenalty(settings, pair);
   const affordable = Math.floor(Math.max(0, balance) / penalty);
   if (settings.mode === "skip-or-pot") {
     return pot < 1 ? { min: 0, max: 0, canPlay: false } : { min: pot, max: pot, canPlay: true };

@@ -11,6 +11,7 @@ const NUMBER_FIELDS: { key: NumericKey; label: string; hint: string; classicOnly
   { key: "minWager", label: "Minimum wager", hint: "Lowered automatically if a player can't cover it", classicOnly: true },
   { key: "maxWager", label: "Maximum wager", hint: "Also capped by the pot and the post penalty", classicOnly: true },
   { key: "matchPenalty", label: "Post penalty ×", hint: "Multiplier lost when the card matches a post" },
+  { key: "pairPenalty", label: "Pair post penalty ×", hint: "Multiplier lost when the posts are a pair and the card matches" },
   { key: "turnTimeSec", label: "Turn timer (sec)", hint: "0 = off · min wager (Classic) or a skip (Skip or Pot) on timeout" },
 ];
 

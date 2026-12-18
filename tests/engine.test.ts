@@ -167,15 +167,32 @@ describe("GameEngine round flow", () => {
     expect(p.balance).toBe(balance - 40);
   });
 
-  it("a third card of the pair's rank is a post whichever way you call", () => {
+  it("a third card of the pair's rank is a post whichever way you call, costing the pair penalty (3×)", () => {
     for (const call of ["higher", "lower"] as const) {
-      const { engine } = setup(2, { ante: 100, matchPenalty: 2 });
+      const { engine } = setup(2, { ante: 100, matchPenalty: 2, pairPenalty: 3 });
       engine.deck.stackNext([makeCard(9, "S"), makeCard(9, "C"), makeCard(9, "H")]);
       engine.start();
       const res = engine.placeWager(engine.turn!.playerId, 30, call);
       expect(res.outcome).toBe("match");
-      expect(res.delta).toBe(-60);
+      expect(res.delta).toBe(-90);
     }
+  });
+
+  it("a non-pair post costs the regular penalty (2×)", () => {
+    const { engine } = setup(2, { ante: 100, matchPenalty: 2, pairPenalty: 3 });
+    engine.deck.stackNext([makeCard(4, "S"), makeCard(10, "C"), makeCard(10, "H")]);
+    engine.start();
+    const res = engine.placeWager(engine.turn!.playerId, 30);
+    expect(res.outcome).toBe("match");
+    expect(res.delta).toBe(-60);
+  });
+
+  it("caps the wager on a pair so a 3× loss is affordable", () => {
+    const { engine } = setup(2, { ante: 10, startingBalance: 310, minWager: 5, maxWager: 1000, pairPenalty: 3 });
+    engine.deck.stackNext([makeCard(6, "S"), makeCard(6, "C")]);
+    engine.start();
+    const p = engine.getPlayer(engine.turn!.playerId)!;
+    expect(engine.turn!.limits.max).toBe(Math.min(engine.pot, Math.floor(p.balance / 3)));
   });
 
   it("non-pair spreads ignore any call that is sent", () => {
@@ -252,8 +269,9 @@ describe("GameEngine round flow", () => {
     const { engine } = setup(2, { ante: 10, startingBalance: 100, minWager: 5, maxWager: 1000 });
     engine.start();
     const p = engine.getPlayer(engine.turn!.playerId)!;
-    expect(engine.turn!.limits).toEqual(getWagerLimits(p.balance, engine.pot, engine.settings));
-    expect(engine.turn!.limits.max).toBe(Math.min(engine.pot, Math.floor(p.balance / 2)));
+    const pair = engine.turn!.pairOdds !== null;
+    expect(engine.turn!.limits).toEqual(getWagerLimits(p.balance, engine.pot, engine.settings, pair));
+    expect(engine.turn!.limits.max).toBe(Math.min(engine.pot, Math.floor(p.balance / (pair ? 3 : 2))));
   });
 
   it("auto-wagers the minimum on timeout", () => {

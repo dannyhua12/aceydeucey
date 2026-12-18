@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { request } from "@/lib/socket";
 import { rankLabel } from "@/shared/cards";
-import { clampWager } from "@/shared/rules";
+import { clampWager, postPenalty } from "@/shared/rules";
 import type { Odds, PairCall, PublicRoomState } from "@/shared/types";
 import { formatChips, useCountdown } from "./ui";
 
@@ -85,6 +85,9 @@ export function WagerPanel({
   const turn = state.turn;
   const myTurn = !!turn && turn.playerId === meId && turn.phase === "wagering";
   const limits = turn?.limits ?? { min: 0, max: 0, canPlay: false };
+  const isPairTurn = !!turn?.pairOdds;
+  const penalty = postPenalty(state.settings, isPairTurn);
+  const penaltyNote = `a post costs ${penalty}× your ${state.settings.mode === "skip-or-pot" ? "bet" : "wager"}${isPairTurn ? " (pair)" : ""}`;
   const turnId = turn?.id ?? -1;
   // Input state is tagged with the turn it belongs to, so each new turn starts at the minimum.
   const [input, setInput] = useState<{ turnId: number; text: string; error: string | null } | null>(null);
@@ -172,7 +175,7 @@ export function WagerPanel({
   if (skipOrPot) {
     const potBet = limits.max;
     const myBalance = state.players.find((p) => p.id === meId)?.balance ?? 0;
-    const worstLoss = potBet * state.settings.matchPenalty;
+    const worstLoss = potBet * penalty;
     const mayBuyIn = worstLoss >= myBalance;
     const act = async (kind: "skip" | "pot") => {
       setBusy(true);
@@ -189,7 +192,7 @@ export function WagerPanel({
           <div>
             <div className="font-display text-lg text-gold-100">Skip or Pot?</div>
             <div className="text-xs text-white/55">
-              Bet the whole pot or skip this hand · a post costs {state.settings.matchPenalty}× your bet
+              Bet the whole pot or skip this hand · {penaltyNote}
             </div>
           </div>
           {seconds !== null && <TurnTimer seconds={seconds} total={state.settings.turnTimeSec} />}
@@ -235,7 +238,7 @@ export function WagerPanel({
         <div>
           <div className="font-display text-lg text-gold-100">Place your wager</div>
           <div className="text-xs text-white/55">
-            Range {formatChips(limits.min)}–{formatChips(limits.max)} · a post costs {state.settings.matchPenalty}× your wager
+            Range {formatChips(limits.min)}–{formatChips(limits.max)} · {penaltyNote}
           </div>
         </div>
         {seconds !== null && <TurnTimer seconds={seconds} total={state.settings.turnTimeSec} />}

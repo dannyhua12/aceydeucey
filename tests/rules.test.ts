@@ -12,12 +12,15 @@ import {
   settleWithBuyIns,
   settlementDelta,
   validateWager,
+  postPenalty,
+  worstPostPenalty,
 } from "../src/shared/rules";
+import { DEFAULT_SETTINGS } from "../src/shared/schemas";
 import { createOrderedDeck } from "../src/shared/cards";
 import type { Rank } from "../src/shared/types";
 
 const c = (rank: Rank, suit: "S" | "H" | "D" | "C" = "S") => makeCard(rank, suit);
-const settings = { minWager: 10, maxWager: 500, matchPenalty: 2 };
+const settings = { minWager: 10, maxWager: 500, matchPenalty: 2, pairPenalty: 3 };
 
 describe("evaluateThirdCard", () => {
   it("wins when strictly between", () => {
@@ -81,6 +84,15 @@ describe("evaluateThirdCard", () => {
   });
 });
 
+describe("postPenalty", () => {
+  it("charges 2× on a post and 3× on a pair post by default", () => {
+    expect(postPenalty(DEFAULT_SETTINGS, false)).toBe(2);
+    expect(postPenalty(DEFAULT_SETTINGS, true)).toBe(3);
+    expect(worstPostPenalty(DEFAULT_SETTINGS)).toBe(3);
+    expect(worstPostPenalty({ matchPenalty: 4, pairPenalty: 3 })).toBe(4);
+  });
+});
+
 describe("settlementDelta", () => {
   it("pays 1x on a win, charges 1x outside and penalty× on a match", () => {
     expect(settlementDelta("win", 50, 2)).toBe(50);
@@ -105,6 +117,12 @@ describe("getWagerLimits", () => {
     expect(getWagerLimits(300, 2000, { ...settings, matchPenalty: 3 }).max).toBe(100);
   });
 
+  it("uses the pair penalty (3× by default) when the posts are a pair", () => {
+    expect(getWagerLimits(300, 2000, settings, true).max).toBe(100);
+    expect(getWagerLimits(300, 2000, { ...settings, pairPenalty: 5 }, true).max).toBe(60);
+    expect(getWagerLimits(2, 100, settings, true).canPlay).toBe(false);
+  });
+
   it("lowers the minimum when the cap is below the table minimum (wagering is mandatory)", () => {
     expect(getWagerLimits(10, 2000, settings)).toEqual({ min: 5, max: 5, canPlay: true });
     expect(getWagerLimits(5000, 4, settings)).toEqual({ min: 4, max: 4, canPlay: true });
@@ -120,7 +138,7 @@ describe("getWagerLimits", () => {
     for (let balance = 0; balance < 300; balance += 7) {
       for (let pot = 0; pot < 300; pot += 11) {
         for (const penalty of [1, 2, 3, 5]) {
-          const l = getWagerLimits(balance, pot, { minWager: 10, maxWager: 200, matchPenalty: penalty });
+          const l = getWagerLimits(balance, pot, { minWager: 10, maxWager: 200, matchPenalty: penalty, pairPenalty: 1 });
           if (!l.canPlay) continue;
           expect(l.max * penalty).toBeLessThanOrEqual(balance);
           expect(l.max).toBeLessThanOrEqual(pot);

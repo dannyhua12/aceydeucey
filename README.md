@@ -16,7 +16,7 @@ Built with **Next.js 16 · TypeScript · Tailwind CSS 4 · Node.js · Socket.IO 
 - **Practice mode:** 1–9 bots that size their bets using the odds for the spread.
 - **Live ledger:** a Ledger tab (or press **L** anywhere in a game) shows each player's total bought in (starting chips + buy-ins), current chips, and net profit/loss, sorted like a leaderboard.
 - **Two game modes:** Classic and Skip or Pot (see below), chosen by the host in the lobby.
-- **Customizable rules:** starting balance, min/max wager, ante, post (match) penalty multiplier and turn timer. There is no round limit.
+- **Customizable rules:** starting balance, min/max wager, ante, post (match) penalty and pair post penalty multipliers and turn timer. There is no round limit.
 - **Polished table:** dark green felt with gold accents, realistic cards (pips and face cards), deal and flip animations, a pot counter, win/lose/post banners, a hand history, a wager slider with manual input, and **Min / ½ Pot / Max** buttons. Works on desktop and mobile.
 
 ## Game modes
@@ -37,12 +37,12 @@ Built with **Next.js 16 · TypeScript · Tailwind CSS 4 · Node.js · Socket.IO 
 | Each turn | Two cards dealt face up, the player **must** wager, then the third card is revealed |
 | Strictly between | Player wins 1× the wager from the pot |
 | Outside | Player loses 1× the wager to the pot |
-| Matches a post | Player loses **penalty ×** the wager to the pot (default 2×) |
-| Pairs (over/under) | The player calls **Higher** or **Lower** before the third card. The called side wins 1×, the other side loses 1×, and a third card of the same rank hits the post. Aces can only go higher and Kings only lower. An automatic wager uses the call with better odds. |
+| Matches a post | Player loses **post penalty ×** the wager to the pot (default 2×) |
+| Pairs (over/under) | The player calls **Higher** or **Lower** before the third card. The called side wins 1×, the other side loses 1×, and a third card of the same rank hits the post, costing the **pair post penalty** (default 3×). Aces can only go higher and Kings only lower. An automatic wager uses the call with better odds. |
 | Consecutive | Still require a wager (they can only lose or hit the post) |
-| Wager limits | `max = min(table max, pot, floor(balance ÷ penalty))`. You can never win more than the pot or lose more than you have. If that cap falls below the table minimum, the minimum is lowered (wagering is mandatory). |
+| Wager limits | `max = min(table max, pot, floor(balance ÷ penalty))`, using the pair penalty when the posts are a pair. You can never win more than the pot or lose more than you have. If that cap falls below the table minimum, the minimum is lowered (wagering is mandatory). |
 | Ante | Every active player antes at the start of each round. If the pot is emptied, everyone antes again. |
-| Bust | A player who can't cover a 1-chip wager with the penalty is out. |
+| Bust | A player who can't cover a 1-chip wager with the larger of the two penalties is out. |
 | Game end | No round limit: play continues until the host ends the game or only one player has chips left |
 
 ## Project structure

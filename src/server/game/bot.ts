@@ -1,4 +1,4 @@
-import { clampWager, expectedValuePerChip } from "../../shared/rules";
+import { clampWager, expectedValuePerChip, postPenalty } from "../../shared/rules";
 import type { GameSettings, TurnState } from "../../shared/types";
 
 export const BOT_NAMES = [
@@ -20,14 +20,14 @@ export const BOT_NAMES = [
  * the expected value of the spread. Negative-EV spreads get the minimum wager.
  */
 export function decideBotWager(
-  turn: Pick<TurnState, "limits" | "odds">,
+  turn: Pick<TurnState, "limits" | "odds" | "pairOdds">,
   pot: number,
-  settings: Pick<GameSettings, "matchPenalty">,
+  settings: Pick<GameSettings, "matchPenalty" | "pairPenalty">,
   random: () => number = Math.random,
 ): number {
   const { limits, odds } = turn;
   if (!limits.canPlay) return 0;
-  const ev = expectedValuePerChip(odds, settings.matchPenalty);
+  const ev = expectedValuePerChip(odds, postPenalty(settings, turn.pairOdds !== null));
   if (ev <= 0) return limits.min;
 
   // Confidence from 0..1, with a little personality noise.
@@ -42,10 +42,10 @@ export function decideBotWager(
 
 /** Skip-or-Pot mode: bots skip spreads with negative expected value. */
 export function shouldBotPass(
-  turn: Pick<TurnState, "odds">,
-  settings: Pick<GameSettings, "matchPenalty">,
+  turn: Pick<TurnState, "odds" | "pairOdds">,
+  settings: Pick<GameSettings, "matchPenalty" | "pairPenalty">,
 ): boolean {
-  return expectedValuePerChip(turn.odds, settings.matchPenalty) < 0;
+  return expectedValuePerChip(turn.odds, postPenalty(settings, turn.pairOdds !== null)) < 0;
 }
 
 export function pickBotName(taken: Set<string>, random: () => number = Math.random): string {

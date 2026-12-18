@@ -31,6 +31,8 @@ export interface GameSettings {
   ante: number;
   /** How many times the wager is lost when the third card matches a post. */
   matchPenalty: number;
+  /** How many times the wager is lost when the posts are a pair and the third card matches them. */
+  pairPenalty: number;
   /** Seconds a player has to wager before a minimum wager is placed for them; 0 = no limit. */
   turnTimeSec: number;
 }
