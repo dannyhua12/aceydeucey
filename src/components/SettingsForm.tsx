@@ -7,7 +7,8 @@ type NumericKey = Exclude<keyof GameSettings, "mode">;
 
 const NUMBER_FIELDS: { key: NumericKey; label: string; hint: string; classicOnly?: boolean }[] = [
   { key: "startingBalance", label: "Starting chips", hint: "Each player's opening stack" },
-  { key: "ante", label: "Ante per round", hint: "Paid into the pot each round" },
+  { key: "ante", label: "Ante per round", hint: "Paid into the pot each round · 0 = none" },
+  { key: "potAnte", label: "New-pot ante", hint: "Paid by everyone to rebuild the pot whenever it's empty" },
   { key: "minWager", label: "Minimum wager", hint: "Lowered to the pot when the pot is smaller · max is always the pot", classicOnly: true },
   { key: "matchPenalty", label: "Post penalty ×", hint: "Multiplier lost when the card matches a post" },
   { key: "pairPenalty", label: "Pair post penalty ×", hint: "Multiplier lost when the posts are a pair and the card matches" },

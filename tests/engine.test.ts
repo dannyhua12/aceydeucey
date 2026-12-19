@@ -265,6 +265,26 @@ describe("GameEngine round flow", () => {
     }
   });
 
+  it("uses the new-pot ante, not the round ante, to rebuild an empty pot", () => {
+    const { engine, players } = setup(2, { ante: 10, potAnte: 50, minWager: 1, startingBalance: 1000 });
+    engine.start();
+    expect(engine.pot).toBe(20);
+    ensureWinnableSpread(engine);
+    rigThird(engine, "win");
+    engine.placeWager(engine.turn!.playerId, engine.turn!.limits.max);
+    expect(engine.pot).toBe(0);
+    engine.advance();
+    expect(engine.pot).toBe(100);
+    for (const p of players) expect(p.stats.antes).toBe(60);
+  });
+
+  it("with no round ante, the first pot comes from the new-pot ante", () => {
+    const { engine, players } = setup(3, { ante: 0, potAnte: 25, startingBalance: 1000 });
+    engine.start();
+    expect(engine.pot).toBe(75);
+    for (const p of players) expect(p.balance).toBe(975);
+  });
+
   it("limits come from the pot", () => {
     const { engine } = setup(2, { ante: 10, startingBalance: 100, minWager: 5 });
     engine.start();

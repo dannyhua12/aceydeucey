@@ -250,16 +250,19 @@ export class GameEngine {
     this.round++;
     this.turnOrder = this.activePlayers.map((p) => p.id);
     this.turnIndex = 0;
-    const total = this.collectAntes();
-    this.log(`Round ${this.round}: ${total} chips anted into the pot.`);
+    if (this.settings.ante > 0) {
+      const total = this.collectAntes(this.settings.ante);
+      this.log(`Round ${this.round}: ${total} chips anted into the pot.`);
+    } else {
+      this.log(`Round ${this.round} begins.`);
+    }
     this.continueGame();
   }
 
-  /** Every active player antes in full; anyone who goes negative is rebought. */
-  private collectAntes(): number {
+  /** Every active player antes `amount` in full; anyone who goes negative is rebought. */
+  private collectAntes(amount: number): number {
     let total = 0;
     for (const p of this.activePlayers) {
-      const amount = this.settings.ante;
       p.balance -= amount;
       p.stats.antes += amount;
       total += amount;
@@ -302,8 +305,8 @@ export class GameEngine {
         continue;
       }
       if (this.pot <= 0) {
-        const total = this.collectAntes();
-        this.log(`The pot is empty — everyone antes again (${total} chips).`);
+        const total = this.collectAntes(this.settings.potAnte);
+        this.log(`The pot is empty — everyone antes ${this.settings.potAnte} for a new pot (${total} chips).`);
         if (this.pendingTopUps.length > 0) return;
       }
       this.dealTurn(player);

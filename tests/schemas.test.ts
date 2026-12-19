@@ -15,7 +15,9 @@ describe("settingsSchema", () => {
 
   it.each([
     [{ ante: 5000 }, /Ante cannot exceed/],
-    [{ ante: 0 }, /./],
+    [{ ante: -1 }, /./],
+    [{ potAnte: 0 }, /./],
+    [{ potAnte: 5000 }, /New-pot ante cannot exceed/],
     [{ matchPenalty: 0 }, /./],
     [{ matchPenalty: 6 }, /./],
     [{ startingBalance: 10.5 }, /./],
@@ -24,6 +26,16 @@ describe("settingsSchema", () => {
     const res = settingsSchema.safeParse({ ...DEFAULT_SETTINGS, ...patch });
     expect(res.success).toBe(false);
     expect(res.error?.issues[0]?.message).toMatch(message);
+  });
+
+  it("allows no per-round ante", () => {
+    expect(settingsSchema.safeParse({ ...DEFAULT_SETTINGS, ante: 0 }).success).toBe(true);
+  });
+
+  it("defaults the new-pot ante for clients that don't send it", () => {
+    const old: Partial<typeof DEFAULT_SETTINGS> = { ...DEFAULT_SETTINGS };
+    delete old.potAnte;
+    expect(settingsSchema.parse(old).potAnte).toBe(DEFAULT_SETTINGS.potAnte);
   });
 
   it("allows no turn timer", () => {

@@ -29,7 +29,10 @@ export interface GameSettings {
   mode: GameMode;
   startingBalance: number;
   minWager: number;
+  /** Paid by every player at the start of each round; 0 = no per-round ante. */
   ante: number;
+  /** Paid by every player to rebuild the pot whenever it is empty (including the first round when the ante is 0). */
+  potAnte: number;
   /** How many times the wager is lost when the third card matches a post. */
   matchPenalty: number;
   /** How many times the wager is lost when the posts are a pair and the third card matches them. */

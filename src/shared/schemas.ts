@@ -6,6 +6,7 @@ export const DEFAULT_SETTINGS: GameSettings = {
   startingBalance: 1000,
   minWager: 10,
   ante: 10,
+  potAnte: 10,
   matchPenalty: 2,
   pairPenalty: 3,
   turnTimeSec: 45,
@@ -30,7 +31,9 @@ export const settingsSchema = z
     mode: gameModeSchema.default("classic"),
     startingBalance: int(10, LIMITS.maxBalance),
     minWager: int(1, LIMITS.maxBalance),
-    ante: int(1, LIMITS.maxBalance),
+    ante: int(0, LIMITS.maxBalance),
+    // At least 1 so an empty pot can always be rebuilt. Defaults so clients that don't send it (e.g. an old open tab) still work.
+    potAnte: int(1, LIMITS.maxBalance).default(10),
     matchPenalty: int(1, LIMITS.maxPenalty),
     // Defaults to 3× so clients that don't send it (e.g. an old open tab) still work.
     pairPenalty: int(1, LIMITS.maxPenalty).default(3),
@@ -39,6 +42,10 @@ export const settingsSchema = z
   .refine((s) => s.ante <= s.startingBalance, {
     message: "Ante cannot exceed the starting balance.",
     path: ["ante"],
+  })
+  .refine((s) => s.potAnte <= s.startingBalance, {
+    message: "New-pot ante cannot exceed the starting balance.",
+    path: ["potAnte"],
   })
   .refine((s) => s.minWager <= s.startingBalance, {
     message: "Minimum wager cannot exceed the starting balance.",
