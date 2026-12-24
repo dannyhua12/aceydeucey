@@ -3,6 +3,8 @@
  * Everything in here must be serialisable (plain JSON).
  */
 
+import type { EmoteId } from "./emotes";
+
 export type Suit = "S" | "H" | "D" | "C";
 
 /** Rank: Ace = 1, 2-10, Jack = 11, Queen = 12, King = 13. */
@@ -170,6 +172,14 @@ export interface PublicRoomState {
   serverTime: number;
 }
 
+/** One player throwing an emote at another (broadcast to the whole room). */
+export interface EmoteEvent {
+  id: number;
+  from: string;
+  to: string;
+  emote: EmoteId;
+}
+
 /** Credentials stored client-side so a player can rejoin after disconnecting. */
 export interface SessionInfo {
   code: string;
@@ -185,6 +195,7 @@ export type Ack<T = undefined> =
 export interface ServerToClientEvents {
   "room:state": (state: PublicRoomState) => void;
   "room:kicked": (reason: string) => void;
+  "room:emote": (event: EmoteEvent) => void;
 }
 
 export interface ClientToServerEvents {
@@ -198,6 +209,7 @@ export interface ClientToServerEvents {
   "game:wager": (payload: unknown, ack: (res: Ack) => void) => void;
   "game:pass": (payload: unknown, ack: (res: Ack) => void) => void;
   "game:topUp": (payload: unknown, ack: (res: Ack) => void) => void;
+  "game:emote": (payload: unknown, ack: (res: Ack) => void) => void;
   "game:end": (ack: (res: Ack) => void) => void;
   "game:reset": (ack: (res: Ack) => void) => void;
 }

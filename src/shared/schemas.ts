@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { EMOTE_IDS } from "./emotes";
 import type { GameSettings } from "./types";
 
 export const DEFAULT_SETTINGS: GameSettings = {
@@ -97,6 +98,11 @@ export const topUpSchema = z.object({
 export const passSchema = z.object({ turnId: z.number().int().optional() });
 
 export const removePlayerSchema = z.object({ playerId: z.string().min(1).max(64) });
+
+export const emoteSchema = z.object({
+  to: z.string().min(1).max(64),
+  emote: z.enum(EMOTE_IDS),
+});
 
 export type CreateRoomInput = z.infer<typeof createRoomSchema>;
 export type JoinRoomInput = z.infer<typeof joinRoomSchema>;
