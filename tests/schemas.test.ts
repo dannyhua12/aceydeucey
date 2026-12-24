@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   createRoomSchema,
   DEFAULT_SETTINGS,
+  emoteSchema,
   joinRoomSchema,
   playerNameSchema,
   settingsSchema,
@@ -86,5 +87,15 @@ describe("game mode default", () => {
     const res = settingsSchema.safeParse(withoutMode);
     expect(res.success).toBe(true);
     expect(res.data?.mode).toBe("classic");
+  });
+});
+
+describe("emoteSchema", () => {
+  it("accepts a known emote", () => {
+    expect(emoteSchema.parse({ to: "p1", emote: "clown" })).toEqual({ to: "p1", emote: "clown" });
+  });
+  it("rejects unknown emotes and missing targets", () => {
+    expect(emoteSchema.safeParse({ to: "p1", emote: "<script>" }).success).toBe(false);
+    expect(emoteSchema.safeParse({ to: "", emote: "clown" }).success).toBe(false);
   });
 });

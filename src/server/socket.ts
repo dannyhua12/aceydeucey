@@ -3,6 +3,7 @@ import { z } from "zod";
 import {
   createRoomSchema,
   DEFAULT_SETTINGS,
+  emoteSchema,
   firstIssue,
   joinRoomSchema,
   passSchema,
@@ -97,8 +98,11 @@ export function registerSocketHandlers(io: IOServer): RoomManager {
     socket.emit("room:state", room.state());
   }
 
+  let emoteSeq = 0;
+
   io.on("connection", (socket: IOSocket) => {
     const allow = makeRateLimiter(40, 5000);
+    const allowEmote = makeRateLimiter(5, 4000);
 
     /** Wrap a handler: rate limit, catch errors, always ack. */
     function handle<A extends unknown[], T>(
@@ -241,6 +245,19 @@ export function registerSocketHandlers(io: IOServer): RoomManager {
         const { room, playerId } = currentRoom(socket);
         const { amount } = topUpSchema.parse(payload);
         room.mutate((e) => e.topUp(playerId, amount));
+      }),
+    );
+
+    socket.on(
+      "game:emote",
+      handle((payload: unknown) => {
+        const { room, playerId } = currentRoom(socket);
+        const { to, emote } = emoteSchema.parse(payload);
+        if (to === playerId) throw new GameError("Pick someone else to throw at.");
+        const target = room.engine.getPlayer(to);
+        if (!target || target.status === "left") throw new GameError("That player isn't here.");
+        if (!allowEmote()) throw new GameError("Easy on the emotes!");
+        io.to(room.code).emit("room:emote", { id: ++emoteSeq, from: playerId, to, emote });
       }),
     );
 

@@ -1,5 +1,8 @@
 "use client";
 
+import { useCallback, useEffect, useRef, useState } from "react";
+import { request } from "@/lib/socket";
+import { EMOTES, type EmoteId } from "@/shared/emotes";
 import type { PublicPlayer, PublicRoomState } from "@/shared/types";
 import { AnimatedNumber, Badge, signed } from "./ui";
 
@@ -34,13 +37,27 @@ export function Avatar({ player, size = 40 }: { player: Pick<PublicPlayer, "id" 
   );
 }
 
-function SeatCard({ player, active, isMe }: { player: PublicPlayer; active: boolean; isMe: boolean }) {
+function SeatCard({
+  player,
+  active,
+  isMe,
+  onPick,
+}: {
+  player: PublicPlayer;
+  active: boolean;
+  isMe: boolean;
+  /** Set when this seat can be targeted with an emote. */
+  onPick?: (el: HTMLElement) => void;
+}) {
   const out = player.status !== "active";
+  const Tag = onPick ? "button" : "div";
   return (
-    <div
-      className={`relative flex min-w-[148px] items-center gap-2.5 rounded-2xl px-3 py-2 transition-all duration-300 ${
+    <Tag
+      data-seat={player.id}
+      {...(onPick ? { type: "button" as const, onClick: (e: React.MouseEvent<HTMLElement>) => onPick(e.currentTarget), title: `Throw an emote at ${player.name}` } : {})}
+      className={`relative flex min-w-[148px] items-center gap-2.5 rounded-2xl px-3 py-2 text-left transition-all duration-300 ${
         active ? "active-glow bg-felt-700/70" : "bg-ink-800/80 ring-1 ring-white/5"
-      } ${out ? "opacity-50" : ""}`}
+      } ${out ? "opacity-50" : ""} ${onPick ? "cursor-pointer hover:bg-ink-700/80 hover:ring-gold-400/30" : ""}`}
     >
       <div className="relative">
         <Avatar player={player} />
@@ -77,17 +94,100 @@ function SeatCard({ player, active, isMe }: { player: PublicPlayer; active: bool
           )}
         </div>
       </div>
+    </Tag>
+  );
+}
+
+const PICKER_WIDTH = 216;
+
+function EmotePicker({ target, rect, onClose }: { target: PublicPlayer; rect: DOMRect; onClose: () => void }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    const onDown = (e: PointerEvent) => {
+      const t = e.target as HTMLElement | null;
+      if (ref.current?.contains(t)) return;
+      // Clicking the same seat again is handled by its own toggle.
+      if (t?.closest(`[data-seat]`)) return;
+      onClose();
+    };
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    window.addEventListener("pointerdown", onDown);
+    window.addEventListener("keydown", onKey);
+    window.addEventListener("resize", onClose);
+    window.addEventListener("scroll", onClose, true);
+    return () => {
+      window.removeEventListener("pointerdown", onDown);
+      window.removeEventListener("keydown", onKey);
+      window.removeEventListener("resize", onClose);
+      window.removeEventListener("scroll", onClose, true);
+    };
+  }, [onClose]);
+
+  const left = Math.min(window.innerWidth - PICKER_WIDTH - 8, Math.max(8, rect.left + rect.width / 2 - PICKER_WIDTH / 2));
+  const top = rect.bottom + 8;
+
+  const send = async (emote: EmoteId) => {
+    const res = await request("game:emote", { to: target.id, emote });
+    if (res.ok) onClose();
+    else setError(res.error);
+  };
+
+  return (
+    <div
+      ref={ref}
+      role="dialog"
+      aria-label={`Throw an emote at ${target.name}`}
+      className="panel animate-fade-up fixed z-[65] rounded-2xl p-3 ring-1 ring-gold-400/30"
+      style={{ left, top, width: PICKER_WIDTH }}
+    >
+      <div className="mb-2 truncate text-center text-[11px] tracking-wide text-gold-200/80 uppercase">
+        Throw at {target.name}
+      </div>
+      <div className="grid grid-cols-3 gap-1.5">
+        {EMOTES.map((e) => (
+          <button
+            key={e.id}
+            type="button"
+            onClick={() => void send(e.id)}
+            title={e.label}
+            aria-label={e.label}
+            className="flex h-14 items-center justify-center rounded-xl bg-white/5 text-3xl transition hover:scale-110 hover:bg-white/10 active:scale-95"
+          >
+            {e.emoji}
+          </button>
+        ))}
+      </div>
+      {error && <div className="mt-2 text-center text-xs text-red-300">{error}</div>}
     </div>
   );
 }
 
 export function PlayersBar({ state, meId }: { state: PublicRoomState; meId: string | null }) {
   const players = state.players.filter((p) => p.status !== "left" || state.phase !== "lobby");
+  const [picker, setPicker] = useState<{ id: string; rect: DOMRect } | null>(null);
+  const close = useCallback(() => setPicker(null), []);
+  const target = picker ? players.find((p) => p.id === picker.id && p.status !== "left") : undefined;
   return (
     <div className="scrollbar-thin -mx-4 flex gap-2.5 overflow-x-auto px-4 py-2 sm:mx-0 sm:flex-wrap sm:justify-center sm:overflow-visible sm:px-0">
-      {players.map((p) => (
-        <SeatCard key={p.id} player={p} active={state.turn?.playerId === p.id} isMe={p.id === meId} />
-      ))}
+      {players.map((p) => {
+        const canTarget = !!meId && p.id !== meId && p.status !== "left";
+        return (
+          <SeatCard
+            key={p.id}
+            player={p}
+            active={state.turn?.playerId === p.id}
+            isMe={p.id === meId}
+            onPick={
+              canTarget
+                ? (el) => setPicker((cur) => (cur?.id === p.id ? null : { id: p.id, rect: el.getBoundingClientRect() }))
+                : undefined
+            }
+          />
+        );
+      })}
+      {picker && target && <EmotePicker key={target.id} target={target} rect={picker.rect} onClose={close} />}
     </div>
   );
 }

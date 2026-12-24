@@ -6,7 +6,9 @@ import { useEffect, useState } from "react";
 import { useClientValue } from "@/hooks/useClientValue";
 import { useRoom } from "@/hooks/useRoom";
 import { loadName } from "@/lib/session";
+import { isMuted, setMuted } from "@/lib/sounds";
 import { request } from "@/lib/socket";
+import { EmoteLayer } from "./EmoteLayer";
 import { GameOver } from "./GameOver";
 import { Lobby } from "./Lobby";
 import { PlayersBar } from "./PlayersBar";
@@ -86,6 +88,9 @@ export function GameRoom({ code }: { code: string }) {
 
   // Ledger pop-up: press L during a game to toggle it, Esc to close.
   const [ledgerOpen, setLedgerOpen] = useState(false);
+  const storedMuted = useClientValue(isMuted, false);
+  const [mutedOverride, setMutedOverride] = useState<boolean | null>(null);
+  const muted = mutedOverride ?? storedMuted;
   const inGame = status === "joined" && !!state && state.phase !== "lobby";
   useEffect(() => {
     if (!inGame) return;
@@ -150,6 +155,7 @@ export function GameRoom({ code }: { code: string }) {
     body = (
       <div className="mx-auto w-full max-w-7xl px-4 pt-2 pb-8">
         <PlayersBar state={state} meId={meId} />
+        <EmoteLayer />
         <div className="mt-3 grid gap-4 lg:grid-cols-[minmax(0,1fr)_340px]">
           <div className="flex flex-col gap-4">
             <TableCenter state={state} meId={meId} />
@@ -219,6 +225,19 @@ export function GameRoom({ code }: { code: string }) {
                 title="Show the ledger (shortcut: L)"
               >
                 Ledger <kbd className="ml-0.5 hidden font-mono text-[10px] text-white/40 sm:inline">L</kbd>
+              </button>
+            )}
+            {inGame && (
+              <button
+                onClick={() => {
+                  setMuted(!muted);
+                  setMutedOverride(!muted);
+                }}
+                className="rounded-lg px-2 py-1.5 text-xs ring-1 ring-white/10 transition hover:bg-white/5"
+                title={muted ? "Unmute emote sounds" : "Mute emote sounds"}
+                aria-label={muted ? "Unmute emote sounds" : "Mute emote sounds"}
+              >
+                {muted ? "🔇" : "🔊"}
               </button>
             )}
             {isHost && state?.phase === "playing" && (
